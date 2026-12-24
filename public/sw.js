@@ -1,14 +1,14 @@
-const CACHE = "pelisvidhd-v12";
+const CACHE = "pelisvidhd-v13";
 const SHELL = [
   "/offline.html",
   "/manifest.webmanifest",
-  "/assets/css/styles-v12.css?v=20261224-12",
-  "/assets/js/app-v12.js?v=20261224-12",
+  "/assets/css/styles-v13.css?v=20261224-13",
+  "/assets/js/app-v13.js?v=20261224-13",
   "/assets/js/api.js",
   "/assets/js/icons.js",
-  "/assets/fonts/inter-latin.woff2?v=20261224-12",
+  "/assets/fonts/inter-latin.woff2?v=20261224-13",
   "/assets/fonts/sora-latin-ext.woff2",
-  "/assets/favicon.svg?v=20261224-12",
+  "/assets/favicon.svg?v=20261224-13",
   "/assets/icon-192.png",
   "/assets/icon-512.png",
   "/assets/tmdb-logo.svg",

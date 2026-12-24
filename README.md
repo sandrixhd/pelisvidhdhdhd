@@ -171,6 +171,15 @@ web y su ficha devuelve 404.
   español → inglés → sin idioma → cualquier otro idioma.
 - Atribución TMDB incluida en el menú lateral y en el pie, como pide su licencia.
 
+- Ficha v13 modelo captura: reproductor grande arriba en tarjeta negra con
+  idiomas/servidores en píldoras (punto verde y favicon del servidor),
+  aviso descartable de servidores externos/Brave/uBlock Origin y barra con
+  compartir, apagar las luces y pantalla completa; debajo póster, logo del
+  título, géneros, año/duración/certificación/rating, botón circular de
+  Mi lista, sinopsis y tarjetas TMDB/IMDb/País/Dirección/Plataformas;
+  pestañas Reparto/Trailer/Opiniones (opiniones y plataformas reales de
+  TMDB) y Recomendados en grilla. Sin contador "en línea". Ver ahora y
+  Continuar viendo vuelven a esta ficha; `/ver/...` sigue disponible.
 - Reproductor v12 clonado de la versión PHP: ruta pantalla completa
   `/ver/pelicula/{id}` y `/ver/serie/{id}/{temporada}/{episodio}` (noindex),
   controles propios para directo/HLS (play/pausa, ±10 s, anterior/siguiente,

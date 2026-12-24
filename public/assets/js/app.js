@@ -267,7 +267,9 @@ function card(title, { progress = false } = {}) {
 
 function continueCard(title) {
   rememberCardTitle(title);
-  const href = watchUrl(title, title.season || 1, title.episode || 1);
+  const href = title.season && title.episode
+    ? `${title.url}?temporada=${title.season}&episodio=${title.episode}#reproductor`
+    : `${title.url}#reproductor`;
   const pct = Number.isFinite(title.progressPct) ? Math.max(0, Math.min(100, title.progressPct)) : null;
   return `
   <article class="continue-card">
@@ -517,7 +519,7 @@ function renderHero(featured) {
         </div>
         <p class="hero-overview">${esc(t.overview || "Descubre todos los detalles, el reparto y el tráiler oficial.")}</p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="${watchUrl(t)}">${icon("play")} Ver ahora</a>
+          <a class="btn btn-primary" href="${esc(t.url)}#reproductor">${icon("play")} Ver ahora</a>
           <button class="btn btn-ghost hero-list-btn ${saved ? "saved" : ""}" type="button" data-card-fav="${t.type}:${t.id}" aria-pressed="${saved}">
             ${icon(saved ? "check" : "plus")}<span>${saved ? "En mi lista" : "Agregar a mi lista"}</span>
           </button>
@@ -833,94 +835,99 @@ async function viewDetail(type, id, params, signal) {
   const runtime = formatRuntime(detail.runtime);
   const saved = isFavorite(type, id);
   app.innerHTML = `
-  <article>
-    <section class="detail-hero">
-      <div class="detail-backdrop">
-        ${detail.backdrop ? `<img src="${esc(detail.backdrop)}" srcset="${esc(detail.backdropSmall || detail.backdrop)} 780w, ${esc(detail.backdrop)} 1280w" sizes="100vw" alt="" fetchpriority="high" decoding="async">` : ""}
-      </div>
-      <div class="detail-inner">
-        <div class="detail-poster" style="view-transition-name:poster">${posterImg(detail, { eager: true })}</div>
-        <div class="detail-main">
-          <span class="hero-kicker">${icon(isTv ? "tv" : "film")} ${typeLabel(type)}</span>
-          <h1>${esc(detail.title)}</h1>
-          ${detail.tagline ? `<p class="tagline">“${esc(detail.tagline)}”</p>` : ""}
-          <div class="meta-line meta-pills">
-            ${detail.rating ? `<span class="rating">${icon("star-solid")}${detail.rating.toFixed(1)} <span style="color:var(--muted);font-weight:600">(${detail.voteCount.toLocaleString("es-ES")} votos)</span></span>` : ""}
-            ${detail.year ? `<span>${detail.year}</span>` : ""}
-            ${runtime ? `<span>${isTv ? `${runtime} por episodio` : runtime}</span>` : ""}
-            ${isTv && detail.seasonsCount ? `<span>${detail.seasonsCount} temporada${detail.seasonsCount > 1 ? "s" : ""} · ${detail.episodesCount || "—"} episodios</span>` : ""}
-            <span class="badge">HD</span>
-          </div>
-          <div class="genre-chips">
-            ${detail.genres.map((g) => `<a href="${catalogPath(type)}?genero=${g.id}">${esc(g.name)}</a>`).join("")}
-          </div>
-          <p class="detail-overview">${esc(detail.overview || "Sinopsis no disponible en TMDB para este título.")}</p>
-          <div class="detail-actions">
-            <a class="btn btn-primary" href="${watchUrl(detail, Math.max(1, Number(params.get("temporada")) || 1), Math.max(1, Number(params.get("episodio")) || 1))}">${icon("play")} Ver ahora</a>
-            ${detail.trailer ? `<a class="btn btn-ghost" href="#trailer">${icon("video")} Tráiler</a>` : ""}
-            <button class="btn btn-ghost ${saved ? "saved" : ""}" type="button" id="fav-btn" aria-pressed="${saved}">
-              ${icon(saved ? "check" : "bookmark")}<span>${saved ? "En mi lista" : "Mi lista"}</span>
-            </button>
-            <button class="btn btn-ghost" type="button" id="share-btn">${icon("share")} Compartir</button>
-          </div>
-        </div>
-      </div>
+  <article class="detail-v13">
+    <section class="player-top" id="reproductor" aria-label="Reproductor">
+      <div id="player-zone"></div>
     </section>
 
-    <div class="detail-body">
-      <section class="section" id="reproductor" aria-label="Reproductor">
-        <h2>${icon("monitor-play")} Reproductor</h2>
-        <div id="player-zone"></div>
-      </section>
+    <div class="detail-info-v13">
+      <div class="detail-poster-v13" style="view-transition-name:poster">${posterImg(detail, { eager: true })}</div>
+      <div class="detail-main-v13">
+        ${detail.logo
+          ? `<h1 class="detail-logo-v13"><span class="sr-only">${esc(detail.title)}</span><img src="${esc(detail.logo.url)}" ${detail.logo.srcset ? `srcset="${esc(detail.logo.srcset)}" sizes="(max-width:760px) 80vw, 520px"` : ""} alt="${esc(detail.title)}" decoding="async"></h1>`
+          : `<h1 class="detail-title-v13">${esc(detail.title)}</h1>`}
+        ${detail.genres.length ? `<p class="detail-genres-v13">${detail.genres.map((g) => esc(g.name)).join(" · ")}</p>` : ""}
+        <p class="detail-meta-v13">
+          ${detail.year ? `<span>${detail.year}</span>` : ""}
+          ${runtime ? `<span>${runtime}${isTv ? " por episodio" : ""}</span>` : ""}
+          ${detail.certification ? `<span class="cert-badge">+${esc(String(detail.certification).replace(/^\+/, ""))}</span>` : ""}
+          ${detail.rating ? `<span class="rating">${icon("star-solid")} ${detail.rating.toFixed(1)}</span>` : ""}
+          ${isTv && detail.seasonsCount ? `<span>${detail.seasonsCount} temporada${detail.seasonsCount > 1 ? "s" : ""}</span>` : ""}
+        </p>
+        <button class="fav-circle ${saved ? "saved" : ""}" type="button" id="fav-btn" aria-pressed="${saved}" aria-label="${saved ? "Quitar de mi lista" : "Agregar a mi lista"}">
+          ${icon(saved ? "check" : "plus")}
+        </button>
+        <p class="detail-overview-v13">${esc(detail.overview || "Sinopsis no disponible en TMDB para este título.")}</p>
+        <dl class="facts-v13">
+          <div><dt>TMDB</dt><dd>${detail.id}</dd></div>
+          <div><dt>IMDb</dt><dd>${detail.imdbId ? `<a href="https://www.imdb.com/title/${esc(detail.imdbId)}/" target="_blank" rel="noopener noreferrer">${esc(detail.imdbId)}</a>` : "—"}</dd></div>
+          <div><dt>País</dt><dd>${esc(detail.countries?.join(", ") || "—")}</dd></div>
+          <div><dt>Dirección / Creadores</dt><dd>${esc([...(detail.directors || []), ...(detail.creators || [])].join(", ") || "—")}</dd></div>
+          <div><dt>Plataformas</dt><dd>${esc(detail.providers?.join(", ") || "—")}</dd></div>
+        </dl>
+      </div>
+    </div>
 
+    <div class="detail-body">
       ${isTv ? `
       <section class="section" id="episodios" aria-label="Temporadas y episodios">
         <h2>${icon("layers")} Temporadas y episodios</h2>
         <div id="seasons-zone"></div>
       </section>` : ""}
 
-      ${detail.trailer ? `
-      <section class="section" id="trailer" aria-label="Tráiler">
-        <h2>${icon("video")} Tráiler oficial</h2>
-        <div class="trailer-shell" id="trailer-shell">
-          <button class="player-facade" type="button" id="trailer-play" aria-label="Reproducir tráiler de ${esc(detail.title)}">
-            <img src="https://i.ytimg.com/vi/${esc(detail.trailer.key)}/hqdefault.jpg" alt="" loading="lazy" decoding="async">
-            <span class="play-big">${icon("play")}</span>
-            <span class="facade-label">${esc(detail.trailer.name || "Ver tráiler")}</span>
-          </button>
-        </div>
-      </section>` : ""}
+      <div class="detail-tabs" role="tablist" aria-label="Secciones de la ficha">
+        <button type="button" role="tab" class="detail-tab active" data-tab="cast" aria-selected="true">${icon("users")} Reparto</button>
+        <button type="button" role="tab" class="detail-tab" data-tab="trailer" aria-selected="false">${icon("clapperboard")} Trailer</button>
+        <button type="button" role="tab" class="detail-tab" data-tab="reviews" aria-selected="false">${icon("captions")} Opiniones</button>
+      </div>
 
-      ${detail.cast.length ? `
-      <section class="section" aria-label="Reparto">
-        <h2>${icon("users")} Reparto principal</h2>
-        <div class="cast-rail">
+      <section class="section detail-panel" data-panel="cast" aria-label="Reparto">
+        <div class="row-head"><span class="row-bar"></span><h2>Reparto</h2></div>
+        <p class="section-sub">Actores y personajes</p>
+        ${detail.cast.length ? `<div class="cast-rail">
           ${detail.cast.map((p) => `
             <div class="cast-card">
               ${p.profile ? `<img src="${esc(p.profile)}" alt="${esc(p.name)}" width="185" height="278" loading="lazy" decoding="async">` : `<span class="poster-fallback">${icon("users")}</span>`}
               <strong>${esc(p.name)}</strong>
               ${p.character ? `<span>${esc(p.character)}</span>` : ""}
             </div>`).join("")}
-        </div>
-      </section>` : ""}
-
-      <section class="section" aria-label="Información">
-        <h2>${icon("info-circle")} Información</h2>
-        <dl class="facts">
-          <div class="fact"><dt>Título original</dt><dd>${esc(detail.originalTitle)}</dd></div>
-          <div class="fact"><dt>${isTv ? "Primera emisión" : "Estreno"}</dt><dd>${formatDate(detail.releaseDate)}</dd></div>
-          ${detail.directors.length ? `<div class="fact"><dt>Dirección</dt><dd>${esc(detail.directors.join(", "))}</dd></div>` : ""}
-          ${detail.creators.length ? `<div class="fact"><dt>Creación</dt><dd>${esc(detail.creators.join(", "))}</dd></div>` : ""}
-          ${detail.status ? `<div class="fact"><dt>Estado</dt><dd>${esc(detail.status)}</dd></div>` : ""}
-          <div class="fact"><dt>Idioma original</dt><dd>${esc((detail.originalLanguage || "—").toUpperCase())}</dd></div>
-          ${detail.imdbId ? `<div class="fact"><dt>IMDb</dt><dd><a href="https://www.imdb.com/title/${esc(detail.imdbId)}/" target="_blank" rel="noopener noreferrer">${esc(detail.imdbId)}</a></dd></div>` : ""}
-        </dl>
+        </div>` : `<p class="section-sub">TMDB no registra reparto para este título.</p>`}
       </section>
 
-      ${railSection({ title: "Recomendadas para ti", iconName: "sparkles", items: detail.recommendations })}
+      <section class="section detail-panel" data-panel="trailer" aria-label="Tráiler" hidden>
+        <div class="row-head"><span class="row-bar"></span><h2>Trailer</h2></div>
+        ${detail.trailer ? `<div class="trailer-shell" id="trailer-shell">
+          <button class="player-facade" type="button" id="trailer-play" aria-label="Reproducir tráiler de ${esc(detail.title)}">
+            <img src="https://i.ytimg.com/vi/${esc(detail.trailer.key)}/hqdefault.jpg" alt="" loading="lazy" decoding="async">
+            <span class="play-big">${icon("play")}</span>
+            <span class="facade-label">${esc(detail.trailer.name || "Ver tráiler")}</span>
+          </button>
+        </div>` : `<p class="section-sub">TMDB no registra tráiler para este título.</p>`}
+      </section>
+
+      <section class="section detail-panel" data-panel="reviews" aria-label="Opiniones" hidden>
+        <div class="row-head"><span class="row-bar"></span><h2>Opiniones</h2></div>
+        ${detail.reviews?.length ? `<div class="reviews-list">
+          ${detail.reviews.map((r) => `
+            <article class="review-card">
+              <header><strong>${esc(r.author)}</strong>
+                ${r.rating ? `<span class="rating">${icon("star-solid")} ${Number(r.rating).toFixed(1)}</span>` : ""}
+                ${r.date ? `<time>${formatDate(r.date.slice(0, 10))}</time>` : ""}
+              </header>
+              <p>${esc(r.content.length > 700 ? `${r.content.slice(0, 700)}…` : r.content)}</p>
+            </article>`).join("")}
+        </div>` : `<p class="section-sub">TMDB todavía no registra opiniones para este título.</p>`}
+      </section>
+
+      ${detail.recommendations.length ? `
+      <section class="section" aria-label="Recomendados">
+        <div class="row-head"><h2>Recomendados</h2></div>
+        <div class="recommended-grid">${detail.recommendations.slice(0, 16).map((t) => card(t)).join("")}</div>
+      </section>` : ""}
       ${railSection({ title: "Títulos similares", iconName: "layout-grid", items: detail.similar })}
     </div>
   </article>`;
+
 
   rememberCardTitle(detail);
   document.getElementById("fav-btn").addEventListener("click", () => {
@@ -931,13 +938,15 @@ async function viewDetail(type, id, params, signal) {
       onAction: () => { toggleFavorite(detail); syncFavoriteButtons(detail); },
     });
   });
-  document.getElementById("share-btn").addEventListener("click", async () => {
-    const shareData = { title: `${detail.title} — PelisVidHD`, text: detail.overview?.slice(0, 140) || detail.title, url: location.href };
-    try {
-      if (navigator.share) await navigator.share(shareData);
-      else { await navigator.clipboard.writeText(location.href); toast("Enlace copiado"); }
-    } catch { /* el usuario canceló */ }
-  });
+  document.querySelectorAll(".detail-tab").forEach((tab) => tab.addEventListener("click", () => {
+    document.querySelectorAll(".detail-tab").forEach((t) => {
+      t.classList.toggle("active", t === tab);
+      t.setAttribute("aria-selected", String(t === tab));
+    });
+    document.querySelectorAll(".detail-panel").forEach((panel) => {
+      panel.hidden = panel.dataset.panel !== tab.dataset.tab;
+    });
+  }));
   document.getElementById("trailer-play")?.addEventListener("click", () => {
     document.getElementById("trailer-shell").innerHTML =
       `<iframe src="https://www.youtube-nocookie.com/embed/${esc(detail.trailer.key)}?autoplay=1&rel=0" title="Tráiler de ${esc(detail.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
@@ -959,6 +968,12 @@ async function viewDetail(type, id, params, signal) {
 }
 
 /* ---------------- Reproductor ---------------- */
+function serverFavicon(url) {
+  try {
+    const host = new URL(url).hostname;
+    return `<img class="server-favicon" src="https://www.google.com/s2/favicons?domain=${encodeURIComponent(host)}&sz=32" alt="" width="16" height="16" loading="lazy" decoding="async" onerror="this.remove()">`;
+  } catch { return ""; }
+}
 function createPlayer(detail, signal) {
   const zone = document.getElementById("player-zone");
   let season = 1;
@@ -970,25 +985,52 @@ function createPlayer(detail, signal) {
   let playToken = 0;
   let hlsInstance = null;
 
+  const warningDismissed = (() => {
+    try { return localStorage.getItem("pelisvidhd:server-warning") === "off"; } catch { return false; }
+  })();
   zone.innerHTML = `
-    <div class="player-toolbar">
-      <button class="btn btn-ghost" type="button" id="theater-toggle" aria-pressed="false">${icon("monitor-play")}<span>Modo teatro</span></button>
-      <button class="btn btn-ghost" type="button" id="next-episode" hidden>${icon("chevron-right")}<span>Siguiente episodio</span></button>
-    </div>
-    <div class="player-shell" id="player-shell"></div>
-    <div class="source-panel" id="source-panel" aria-live="polite"></div>
-    <p class="player-note">Si un servidor no carga, prueba con otro idioma o servidor. PelisVidHD no aloja los videos: reproduce los enlaces que administras en Supabase.</p>`;
+    <div class="player-card" id="player-card">
+      <div class="player-shell" id="player-shell"></div>
+      <div class="source-panel" id="source-panel" aria-live="polite"></div>
+      ${warningDismissed ? "" : `
+      <div class="server-warning" role="note">
+        ${icon("shield-check")}
+        <p>Estos servidores son externos y pueden mostrar anuncios. Para una mejor experiencia, usa <strong>Brave</strong> o instala <strong>uBlock Origin</strong>.</p>
+        <button type="button" id="warning-close" aria-label="Cerrar aviso">${icon("close")}</button>
+      </div>`}
+      <div class="player-toolbar">
+        <button class="btn btn-ghost" type="button" id="next-episode" hidden>${icon("chevron-right")}<span>Siguiente episodio</span></button>
+        <span class="player-toolbar-spacer"></span>
+        <button class="player-tool" type="button" id="player-share" aria-label="Compartir">${icon("share")}</button>
+        <button class="player-tool" type="button" id="lights-toggle" aria-pressed="false" aria-label="Apagar las luces">${icon("eye")}</button>
+        <button class="player-tool" type="button" id="player-full" aria-label="Pantalla completa">${wpIcon("full")}</button>
+      </div>
+    </div>`;
   const shell = zone.querySelector("#player-shell");
   const panel = zone.querySelector("#source-panel");
-  const theaterBtn = zone.querySelector("#theater-toggle");
   const nextBtn = zone.querySelector("#next-episode");
   let nextEpisode = null;
-  theaterBtn.addEventListener("click", () => {
-    const active = document.body.classList.toggle("theater-mode");
-    theaterBtn.classList.toggle("saved", active);
-    theaterBtn.setAttribute("aria-pressed", String(active));
-    theaterBtn.querySelector("span").textContent = active ? "Salir del teatro" : "Modo teatro";
-    document.getElementById("reproductor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  zone.querySelector("#warning-close")?.addEventListener("click", (event) => {
+    try { localStorage.setItem("pelisvidhd:server-warning", "off"); } catch { /* sin almacenamiento */ }
+    event.currentTarget.closest(".server-warning")?.remove();
+  });
+  zone.querySelector("#player-share").addEventListener("click", async () => {
+    const shareData = { title: `${detail.title} — PelisVidHD`, text: detail.overview?.slice(0, 140) || detail.title, url: location.href };
+    try {
+      if (navigator.share) await navigator.share(shareData);
+      else { await navigator.clipboard.writeText(location.href); toast("Enlace copiado"); }
+    } catch { /* el usuario canceló */ }
+  });
+  zone.querySelector("#lights-toggle").addEventListener("click", (event) => {
+    const active = document.body.classList.toggle("lights-off");
+    event.currentTarget.setAttribute("aria-pressed", String(active));
+    event.currentTarget.setAttribute("aria-label", active ? "Encender las luces" : "Apagar las luces");
+    if (active) document.getElementById("reproductor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  zone.querySelector("#player-full").addEventListener("click", () => {
+    const card = zone.querySelector("#player-card");
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else card.requestFullscreen?.() || card.webkitRequestFullscreen?.();
   });
   nextBtn.addEventListener("click", async () => {
     if (!nextEpisode) return;
@@ -1147,7 +1189,7 @@ function createPlayer(detail, signal) {
               const loading = String(loadingSourceId) === String(s.id);
               return `
                 <button type="button" class="server-btn ${active ? "active" : ""} ${loading ? "loading" : ""}" data-source="${esc(s.id)}" role="option" aria-selected="${active}" aria-busy="${loading}">
-                  ${loading ? `<span class="spinner spinner-small" aria-hidden="true"></span>` : icon("server")}
+                  ${loading ? `<span class="spinner spinner-small" aria-hidden="true"></span>` : `<span class="server-dot" aria-hidden="true"></span>${serverFavicon(s.url)}`}
                   <span class="server-name">${esc(s.server)}</span>
                   ${s.quality ? `<small>${esc(s.quality)}</small>` : ""}
                 </button>`;
@@ -1858,7 +1900,7 @@ async function router(force = false) {
   clearInterval(heroTimer);
   cleanupWatch?.();
   cleanupWatch = null;
-  document.body.classList.remove("theater-mode", "filters-open-body", "watch-mode");
+  document.body.classList.remove("theater-mode", "filters-open-body", "watch-mode", "lights-off");
   hideSuggestions();
   closeSpotlight();
   closeMenu();

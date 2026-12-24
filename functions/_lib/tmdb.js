@@ -52,6 +52,16 @@ function normalizeDetail(raw, type) {
     videos.find((v) => v.site === "YouTube" && v.type === "Teaser") ||
     null;
   const crew = raw.credits?.crew || [];
+  const certEntries = raw.release_dates?.results || raw.content_ratings?.results || [];
+  const certOf = (entry) => entry?.release_dates?.find((d) => d.certification)?.certification
+    || entry?.rating || "";
+  const certification = certOf(certEntries.find((e) => e.iso_3166_1 === "AR"))
+    || certOf(certEntries.find((e) => e.iso_3166_1 === "US")) || "";
+  const providerRegion = raw["watch/providers"]?.results?.AR || raw["watch/providers"]?.results?.US || {};
+  const providers = [...new Map(
+    [...(providerRegion.flatrate || []), ...(providerRegion.rent || []), ...(providerRegion.buy || [])]
+      .map((p) => [p.provider_id, p.provider_name]),
+  ).values()];
   return {
     ...base,
     tagline: raw.tagline || "",
@@ -83,6 +93,16 @@ function normalizeDetail(raw, type) {
         airDate: s.air_date || null,
         episodeCount: s.episode_count || 0,
       })),
+    certification,
+    countries: (raw.production_countries || []).map((c) => c.name),
+    providers,
+    reviews: (raw.reviews?.results || []).slice(0, 6).map((r) => ({
+      id: r.id,
+      author: r.author || "Anónimo",
+      content: r.content || "",
+      rating: r.author_details?.rating || null,
+      date: r.created_at || null,
+    })),
     recommendations: (raw.recommendations?.results || []).slice(0, 18).map((r) => normalizeTitle(r, type)),
     similar: (raw.similar?.results || []).slice(0, 18).map((r) => normalizeTitle(r, type)),
   };
@@ -125,10 +145,11 @@ export async function tmdbFetch(env, path, params = {}, { cacheTtl = 3600, omitL
 
 export async function getTitle(env, type, id) {
   const raw = await tmdbFetch(env, `/${type}/${id}`, {
-    append_to_response: "credits,videos,recommendations,similar,external_ids",
+    append_to_response: "credits,videos,recommendations,similar,external_ids,release_dates,content_ratings,watch/providers,reviews",
     include_video_language: `${(env.TMDB_LANGUAGE || "es-ES").split("-")[0]},en,null`,
   });
   const detail = normalizeDetail(raw, type);
+  try { detail.logo = await getTitleLogo(env, type, id); } catch { detail.logo = null; }
   if (!detail.trailer) {
     try {
       const videos = await tmdbFetch(env, `/${type}/${id}/videos`, { language: "en-US" });
