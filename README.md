@@ -3,8 +3,11 @@
 Plataforma de películas y series en **HTML, CSS y JavaScript** (sin frameworks),
 pensada para **Cloudflare Pages** con **Pages Functions** como backend ligero.
 
-- **TMDB** aporta catálogo, fichas, reparto, temporadas, episodios y tráilers.
-- **Supabase** guarda tus enlaces de reproducción por servidor e idioma.
+- **Supabase** define el catálogo público: solo se muestran películas y series
+  con al menos una fuente activa en `playback_sources`, junto con sus enlaces
+  de reproducción por servidor e idioma.
+- **TMDB** aporta los metadatos de esos títulos: fichas, reparto, temporadas,
+  episodios, imágenes y tráilers.
 - **Iconaut** (MIT) va empaquetado localmente: cero peticiones a CDNs de iconos.
 - Ninguna clave llega al navegador: TMDB y Supabase se consultan desde las
   Functions con variables de entorno.
@@ -20,6 +23,7 @@ pelisvidhd/
 │   ├── manifest.webmanifest
 │   └── assets/
 │       ├── css/styles.css
+│       ├── tmdb-logo.svg    ← logo oficial de TMDB para el carrusel
 │       └── js/  app.js (router + vistas) · api.js · icons.js (Iconaut)
 ├── functions/
 │   ├── [[path]].js          ← router: /api/*, páginas con SEO, sitemap, robots
@@ -108,16 +112,18 @@ Cada fila de `playback_sources` es un servidor para un título (o episodio):
 | `priority` | `10` | Menor = aparece primero y es el preseleccionado |
 | `is_active` | `true` | Apaga un servidor sin borrarlo |
 
-En cuanto guardas la fila, el título muestra la insignia **Disponible**, entra
-en la fila «Disponibles para ver ahora» del inicio y en el sitemap.
+En cuanto guardas la fila, el título pasa a formar parte del catálogo: puede
+aparecer en el inicio, en Películas/Series, en el buscador y en el sitemap.
+Si un título no tiene ninguna fuente activa en Supabase, no se muestra en la
+web y su ficha devuelve 404.
 
 ## Rutas
 
 | Ruta | Qué es |
 |---|---|
-| `/` | Inicio: destacado rotativo + filas |
-| `/peliculas`, `/series` | Catálogo con filtros (género, año, puntuación, orden) |
-| `/buscar?q=…&tipo=movie\|tv` | Buscador TMDB (con sugerencias en el header) |
+| `/` | Inicio: carrusel centrado + filas del catálogo disponible |
+| `/peliculas`, `/series` | Solo títulos de Supabase, con filtros (género, año, puntuación, orden) |
+| `/buscar?q=…&tipo=movie\|tv` | Buscador dentro del catálogo de Supabase (con sugerencias en el header) |
 | `/pelicula/{id}-{slug}` | Ficha + reproductor |
 | `/serie/{id}-{slug}?temporada=1&episodio=2` | Ficha + episodios + reproductor |
 | `/mi-lista` | Favoritos y «seguir viendo» (localStorage) |
@@ -129,8 +135,8 @@ en la fila «Disponibles para ver ahora» del inicio y en el sitemap.
 - Las Functions inyectan en el HTML **title, meta description, canonical,
   Open Graph, Twitter Cards y JSON-LD** (Movie/TVSeries + BreadcrumbList) por
   título, con un resumen legible para rastreadores sin JavaScript.
-- Sitemap dinámico: rutas base + títulos con servidores en Supabase +
-  tendencias de TMDB.
+- Sitemap dinámico: rutas base + únicamente los títulos con servidores
+  activos en Supabase.
 - Imágenes TMDB con `srcset`, `loading="lazy"` y dimensiones fijas (sin CLS);
   tráiler y reproductor con fachada (no cargan hasta el clic).
 - Respuestas de API cacheadas en el borde de Cloudflare
@@ -152,4 +158,6 @@ en la fila «Disponibles para ver ahora» del inicio y en el sitemap.
   (en `wrangler.jsonc` o como variables de entorno).
 - HLS (`.m3u8`) se reproduce nativo en Safari y con hls.js cargado bajo
   demanda en el resto de navegadores.
-- Atribución TMDB incluida en el pie, como pide su licencia.
+- Tema rojo sobre negro AMOLED (`#000`), barra superior flotante y redonda,
+  carrusel principal centrado y logo oficial de TMDB en el carrusel.
+- Atribución TMDB incluida en el carrusel y en el pie, como pide su licencia.

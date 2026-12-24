@@ -1,10 +1,10 @@
 import { ApiError, SECURITY_HEADERS, errorResponse, escapeHtml, intParam, json, siteOrigin } from "./_lib/http.js";
 import {
-  getCatalog, getGenres, getHome, getSeason, getTitle, getTitlesByRefs,
-  searchTitles, tmdbConfigured, titleUrl,
+  getSeason, getTitle, getTitlesByRefs, tmdbConfigured, titleUrl,
 } from "./_lib/tmdb.js";
 import {
-  getAvailableKeys, getAvailableRefs, getSources, markAvailable, supabaseConfigured,
+  getAvailableKeys, getAvailableRefs, getSources, isAvailable, markAvailable,
+  supabaseConfigured,
 } from "./_lib/supabase.js";
 import { seoTags, titleJsonLd, websiteJsonLd } from "./_lib/seo.js";
 
@@ -33,6 +33,50 @@ async function mark(env, titles) {
   return markAvailable(titles, await getAvailableKeys(env, titles));
 }
 
+function assertCatalogConfigured(env) {
+  const variables = [];
+  if (!tmdbConfigured(env)) variables.push("TMDB_ACCESS_TOKEN");
+  if (!supabaseConfigured(env)) variables.push("SUPABASE_URL", "SUPABASE_ANON_KEY");
+  if (variables.length) {
+    throw new ApiError(503, "CATALOG_NOT_CONFIGURED", "Falta terminar de configurar el catálogo en Cloudflare Pages.", {
+      variables,
+    });
+  }
+}
+
+/**
+ * El catálogo público está limitado a los títulos con fuentes activas en
+ * Supabase. TMDB solo aporta los metadatos de esos títulos.
+ */
+async function availableCatalog(env, type = null) {
+  assertCatalogConfigured(env);
+  const refs = await getAvailableRefs(env, 1000);
+  return getTitlesByRefs(env, type ? refs.filter((ref) => ref.type === type) : refs);
+}
+
+const byPopularity = (a, b) => (b.popularity || 0) - (a.popularity || 0);
+const byRating = (a, b) => (b.rating || 0) - (a.rating || 0) || (b.voteCount || 0) - (a.voteCount || 0);
+const byUpdatedAt = (a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""));
+const sorted = (titles, compare) => [...titles].sort(compare);
+
+function paginate(titles, page, pageSize = 24) {
+  const totalResults = titles.length;
+  const totalPages = Math.max(1, Math.ceil(totalResults / pageSize));
+  const safePage = Math.min(page, totalPages);
+  return {
+    page: safePage,
+    totalPages,
+    totalResults,
+    results: titles.slice((safePage - 1) * pageSize, safePage * pageSize),
+  };
+}
+
+const normalizeSearch = (value = "") => String(value)
+  .normalize("NFD")
+  .replace(/[\u0300-\u036f]/g, "")
+  .toLowerCase()
+  .trim();
+
 async function api(request, env, url) {
   const route = url.pathname.replace(/^\/api\/?/, "");
   if (request.method !== "GET") throw new ApiError(405, "METHOD_NOT_ALLOWED", "Método no permitido.");
@@ -43,63 +87,99 @@ async function api(request, env, url) {
       site: env.SITE_NAME || "PelisVidHD",
       tmdb: tmdbConfigured(env),
       supabase: supabaseConfigured(env),
+      catalog: "supabase-only",
     }, { cache: "no-store" });
   }
 
   if (route === "home") {
-    const home = await getHome(env);
-    if (supabaseConfigured(env)) {
-      try {
-        const refs = await getAvailableRefs(env, 14);
-        if (refs.length) home.available = await getTitlesByRefs(env, refs);
-      } catch { /* Inicio sigue funcionando sin la fila de disponibles */ }
-    }
-    const all = [...home.featured, ...home.trending, ...home.movies, ...home.series, ...home.topRated, ...home.upcoming];
-    await mark(env, all);
-    for (const t of home.available) t.hasSources = true;
-    return json(home);
+    const titles = await availableCatalog(env);
+    const today = new Date().toISOString().slice(0, 10);
+    const featured = sorted(titles.filter((t) => t.backdrop), byPopularity).slice(0, 6);
+    return json({
+      featured: featured.length ? featured : sorted(titles, byPopularity).slice(0, 6),
+      available: sorted(titles, byUpdatedAt).slice(0, 18),
+      trending: sorted(titles, byPopularity).slice(0, 18),
+      movies: sorted(titles.filter((t) => t.type === "movie"), byPopularity).slice(0, 18),
+      series: sorted(titles.filter((t) => t.type === "tv"), byPopularity).slice(0, 18),
+      topRated: sorted(titles, byRating).slice(0, 18),
+      upcoming: sorted(
+        titles.filter((t) => t.releaseDate && t.releaseDate > today),
+        (a, b) => a.releaseDate.localeCompare(b.releaseDate),
+      ).slice(0, 18),
+    });
   }
 
   if (route === "catalog") {
     const type = validType(url.searchParams.get("type") || "movie");
-    const data = await getCatalog(env, {
-      type,
-      genre: intParam(url, "genre", null, { max: 999999 }),
-      year: intParam(url, "year", null, { min: 1900, max: 2100 }),
-      rating: (() => {
-        const raw = url.searchParams.get("rating");
-        if (!raw) return null;
-        const value = Number(raw);
-        if (!Number.isFinite(value) || value < 0 || value > 10) throw new ApiError(400, "INVALID_PARAMETER", "La puntuación no es válida.");
-        return value;
-      })(),
-      sort: url.searchParams.get("sort") || "popularity",
-      page: intParam(url, "page", 1, { max: 500 }),
-    });
-    await mark(env, data.results);
-    return json(data);
+    const genre = intParam(url, "genre", null, { max: 999999 });
+    const year = intParam(url, "year", null, { min: 1900, max: 2100 });
+    const ratingRaw = url.searchParams.get("rating");
+    const rating = ratingRaw ? Number(ratingRaw) : null;
+    if (ratingRaw && (!Number.isFinite(rating) || rating < 0 || rating > 10)) {
+      throw new ApiError(400, "INVALID_PARAMETER", "La puntuación no es válida.");
+    }
+    const sort = url.searchParams.get("sort") || "popularity";
+    let titles = await availableCatalog(env, type);
+    if (genre) titles = titles.filter((t) => t.genreIds?.includes(genre));
+    if (year) titles = titles.filter((t) => t.year === year);
+    if (rating) titles = titles.filter((t) => (t.rating || 0) >= rating);
+
+    const comparators = {
+      popularity: byPopularity,
+      rating: byRating,
+      newest: (a, b) => String(b.releaseDate || "").localeCompare(String(a.releaseDate || "")),
+      oldest: (a, b) => String(a.releaseDate || "9999").localeCompare(String(b.releaseDate || "9999")),
+      title: (a, b) => a.title.localeCompare(b.title, "es", { sensitivity: "base" }),
+    };
+    titles = sorted(titles, comparators[sort] || byPopularity);
+    return json(paginate(titles, intParam(url, "page", 1, { max: 500 })));
   }
 
   if (route === "search") {
     const query = (url.searchParams.get("q") || "").trim().slice(0, 120);
     if (query.length < 2) throw new ApiError(400, "QUERY_TOO_SHORT", "Escribe al menos 2 caracteres.");
     const type = validType(url.searchParams.get("type") || "all", { allowAll: true });
-    const data = await searchTitles(env, { query, type, page: intParam(url, "page", 1, { max: 500 }) });
-    await mark(env, data.results);
-    return json(data, { cache: "public, max-age=60, s-maxage=600, stale-while-revalidate=3600" });
+    const normalizedQuery = normalizeSearch(query);
+    const titles = (await availableCatalog(env, type === "all" ? null : type))
+      .filter((t) => normalizeSearch(t.title).includes(normalizedQuery)
+        || normalizeSearch(t.originalTitle).includes(normalizedQuery))
+      .sort((a, b) => {
+        const aTitle = normalizeSearch(a.title);
+        const bTitle = normalizeSearch(b.title);
+        const aRank = aTitle === normalizedQuery ? 0 : aTitle.startsWith(normalizedQuery) ? 1 : 2;
+        const bRank = bTitle === normalizedQuery ? 0 : bTitle.startsWith(normalizedQuery) ? 1 : 2;
+        return aRank - bRank || byPopularity(a, b);
+      });
+    return json(paginate(titles, intParam(url, "page", 1, { max: 500 })), {
+      cache: "public, max-age=60, s-maxage=600, stale-while-revalidate=3600",
+    });
   }
 
   if (route === "genres") {
     const type = validType(url.searchParams.get("type") || "movie");
-    return json({ genres: await getGenres(env, type) }, { cache: "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800" });
+    const genres = new Map();
+    for (const title of await availableCatalog(env, type)) {
+      for (const genre of title.genres || []) genres.set(genre.id, genre.name);
+    }
+    return json({
+      genres: [...genres].map(([id, name]) => ({ id, name }))
+        .sort((a, b) => a.name.localeCompare(b.name, "es")),
+    }, { cache: "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400" });
   }
 
   if (route === "title") {
     const type = validType(url.searchParams.get("type") || "");
     const id = intParam(url, "id", null, { max: 999999999 });
     if (!id) throw new ApiError(400, "INVALID_PARAMETER", "Falta el id del título.");
+    assertCatalogConfigured(env);
+    if (!await isAvailable(env, type, id)) {
+      throw new ApiError(404, "TITLE_NOT_AVAILABLE", "Este título no está en el catálogo de PelisVidHD.");
+    }
     const detail = await getTitle(env, type, id);
-    await mark(env, [detail, ...detail.recommendations, ...detail.similar]);
+    detail.hasSources = true;
+    await mark(env, [...detail.recommendations, ...detail.similar]);
+    detail.recommendations = detail.recommendations.filter((t) => t.hasSources);
+    detail.similar = detail.similar.filter((t) => t.hasSources);
     return json(detail);
   }
 
@@ -107,6 +187,10 @@ async function api(request, env, url) {
     const id = intParam(url, "id", null, { max: 999999999 });
     const season = intParam(url, "season", 1, { min: 0, max: 100 });
     if (!id) throw new ApiError(400, "INVALID_PARAMETER", "Falta el id de la serie.");
+    assertCatalogConfigured(env);
+    if (!await isAvailable(env, "tv", id)) {
+      throw new ApiError(404, "TITLE_NOT_AVAILABLE", "Esta serie no está en el catálogo de PelisVidHD.");
+    }
     return json(await getSeason(env, id, season));
   }
 
@@ -145,15 +229,15 @@ async function shell(request, env, { status = 200, seo, fallback = "" }) {
 const STATIC_PAGES = {
   "/": {
     title: "PelisVidHD — Películas y series en HD",
-    description: "Descubre películas y series destacadas, explora por género y año, mira tráilers y reproduce desde tus servidores e idiomas favoritos.",
+    description: "Películas y series disponibles en PelisVidHD, con información de TMDB, tráilers y servidores por idioma.",
   },
   "/peliculas": {
     title: "Películas — PelisVidHD",
-    description: "Catálogo de películas con filtros por género, año, popularidad y puntuación, con información actualizada de TMDB.",
+    description: "Películas disponibles en PelisVidHD, con filtros por género, año, popularidad y puntuación.",
   },
   "/series": {
     title: "Series — PelisVidHD",
-    description: "Catálogo de series con temporadas y episodios, filtros por género, año, popularidad y puntuación.",
+    description: "Series disponibles en PelisVidHD, con temporadas, episodios y filtros por género, año, popularidad y puntuación.",
   },
   "/buscar": {
     title: "Buscar — PelisVidHD",
@@ -176,15 +260,27 @@ async function page(request, env, url) {
     const type = detailMatch[1] === "serie" ? "tv" : "movie";
     const id = Number(detailMatch[2]);
     let detail = null;
-    if (tmdbConfigured(env)) {
-      try { detail = await getTitle(env, type, id); } catch (error) {
-        if (error instanceof ApiError && error.status === 404) {
-          return shell(request, env, {
-            status: 404,
-            seo: seoTags({ title: "No encontrado — PelisVidHD", description: "Este título no existe.", canonical: `${origin}${path}`, robots: "noindex,follow" }),
-          });
-        }
+    try {
+      assertCatalogConfigured(env);
+      if (!await isAvailable(env, type, id)) {
+        return shell(request, env, {
+          status: 404,
+          seo: seoTags({ title: "No disponible — PelisVidHD", description: "Este título no está en el catálogo de PelisVidHD.", canonical: `${origin}${path}`, robots: "noindex,follow" }),
+        });
       }
+      detail = await getTitle(env, type, id);
+      detail.hasSources = true;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        return shell(request, env, {
+          status: 404,
+          seo: seoTags({ title: "No encontrado — PelisVidHD", description: "Este título no existe.", canonical: `${origin}${path}`, robots: "noindex,follow" }),
+        });
+      }
+      return shell(request, env, {
+        status: 503,
+        seo: seoTags({ title: "Catálogo no disponible — PelisVidHD", description: "El catálogo no está disponible temporalmente.", canonical: `${origin}${path}`, robots: "noindex,follow" }),
+      });
     }
     const canonicalPath = detail ? detail.url : path;
     const canonical = `${origin}${canonicalPath}`;
@@ -242,21 +338,13 @@ async function sitemap(request, env) {
     seen.add(loc);
     entries.push({ loc, priority: "0.8", changefreq: "weekly", lastmod });
   };
-  // Primero los títulos que realmente tienen servidores en Supabase…
   if (supabaseConfigured(env) && tmdbConfigured(env)) {
     try {
-      const refs = await getAvailableRefs(env, 500);
+      const refs = await getAvailableRefs(env, 1000);
       const titles = await getTitlesByRefs(env, refs);
       const byKey = new Map(refs.map((r) => [`${r.type}:${r.id}`, r.updatedAt]));
       for (const t of titles) addTitle(t.type, t.id, t.title, byKey.get(`${t.type}:${t.id}`)?.slice(0, 10));
     } catch { /* el sitemap base sigue saliendo */ }
-  }
-  // …y después las tendencias de TMDB.
-  if (tmdbConfigured(env)) {
-    try {
-      const home = await getHome(env);
-      for (const t of [...home.trending, ...home.movies, ...home.series]) addTitle(t.type, t.id, t.title);
-    } catch { /* idem */ }
   }
   const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries
     .map((e) => `  <url><loc>${escapeHtml(e.loc)}</loc>${e.lastmod ? `<lastmod>${e.lastmod}</lastmod>` : ""}<changefreq>${e.changefreq}</changefreq><priority>${e.priority}</priority></url>`)

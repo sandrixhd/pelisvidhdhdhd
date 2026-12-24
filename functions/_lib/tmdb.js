@@ -122,73 +122,6 @@ export async function tmdbFetch(env, path, params = {}, { cacheTtl = 3600 } = {}
   return response.json();
 }
 
-function listResponse(data, type) {
-  return {
-    page: data.page || 1,
-    totalPages: Math.min(data.total_pages || 1, 500),
-    totalResults: data.total_results || 0,
-    results: (data.results || [])
-      .filter((r) => r.media_type !== "person")
-      .map((r) => normalizeTitle(r, type || r.media_type)),
-  };
-}
-
-export async function getHome(env) {
-  const [trending, movies, series, topMovies, topSeries, upcoming] = await Promise.all([
-    tmdbFetch(env, "/trending/all/week"),
-    tmdbFetch(env, "/movie/popular", { region: env.TMDB_REGION || "AR" }),
-    tmdbFetch(env, "/tv/popular"),
-    tmdbFetch(env, "/movie/top_rated", { region: env.TMDB_REGION || "AR" }),
-    tmdbFetch(env, "/tv/top_rated"),
-    tmdbFetch(env, "/movie/upcoming", { region: env.TMDB_REGION || "AR" }),
-  ]);
-  return {
-    featured: listResponse(trending).results.filter((t) => t.backdrop).slice(0, 6),
-    trending: listResponse(trending).results.slice(0, 18),
-    movies: listResponse(movies, "movie").results.slice(0, 18),
-    series: listResponse(series, "tv").results.slice(0, 18),
-    topRated: [...listResponse(topMovies, "movie").results.slice(0, 9), ...listResponse(topSeries, "tv").results.slice(0, 9)],
-    upcoming: listResponse(upcoming, "movie").results.slice(0, 18),
-    available: [],
-  };
-}
-
-const SORTS = {
-  popularity: "popularity.desc",
-  rating: "vote_average.desc",
-  newest: { movie: "primary_release_date.desc", tv: "first_air_date.desc" },
-  oldest: { movie: "primary_release_date.asc", tv: "first_air_date.asc" },
-  title: { movie: "original_title.asc", tv: "original_name.asc" },
-};
-
-export async function getCatalog(env, { type, genre, year, rating, sort, page }) {
-  const sortValue = SORTS[sort] || SORTS.popularity;
-  const params = {
-    page,
-    sort_by: typeof sortValue === "string" ? sortValue : sortValue[type],
-    include_adult: "false",
-    with_genres: genre || undefined,
-    "vote_average.gte": rating || undefined,
-    "vote_count.gte": sort === "rating" || rating ? 100 : undefined,
-  };
-  if (year) params[type === "movie" ? "primary_release_year" : "first_air_date_year"] = year;
-  if (sort === "newest" && !year) {
-    params[type === "movie" ? "primary_release_date.lte" : "first_air_date.lte"] = new Date().toISOString().slice(0, 10);
-  }
-  return listResponse(await tmdbFetch(env, `/discover/${type}`, params), type);
-}
-
-export async function searchTitles(env, { query, type, page }) {
-  const path = type === "movie" ? "/search/movie" : type === "tv" ? "/search/tv" : "/search/multi";
-  const data = await tmdbFetch(env, path, { query, page, include_adult: "false" }, { cacheTtl: 600 });
-  return listResponse(data, type === "all" ? undefined : type);
-}
-
-export async function getGenres(env, type) {
-  const data = await tmdbFetch(env, `/genre/${type}/list`, {}, { cacheTtl: 86400 });
-  return data.genres || [];
-}
-
 export async function getTitle(env, type, id) {
   const raw = await tmdbFetch(env, `/${type}/${id}`, {
     append_to_response: "credits,videos,recommendations,similar,external_ids",
@@ -228,10 +161,23 @@ export async function getSeason(env, id, season) {
   };
 }
 
+export async function getTitleSummary(env, type, id) {
+  const raw = await tmdbFetch(env, `/${type}/${id}`);
+  return { ...normalizeTitle(raw, type), hasSources: true };
+}
+
 export async function getTitlesByRefs(env, refs) {
-  const settled = await Promise.allSettled(refs.map((r) => getTitle(env, r.type, r.id)));
-  return settled.filter((r) => r.status === "fulfilled").map((r) => {
-    const { cast, recommendations, similar, seasons, ...summary } = r.value;
-    return { ...summary, hasSources: true };
-  });
+  const titles = [];
+  const batchSize = 12;
+  for (let i = 0; i < refs.length; i += batchSize) {
+    const batch = refs.slice(i, i + batchSize);
+    const settled = await Promise.allSettled(batch.map(async (ref) => ({
+      ...(await getTitleSummary(env, ref.type, ref.id)),
+      updatedAt: ref.updatedAt || null,
+    })));
+    for (const result of settled) {
+      if (result.status === "fulfilled") titles.push(result.value);
+    }
+  }
+  return titles;
 }

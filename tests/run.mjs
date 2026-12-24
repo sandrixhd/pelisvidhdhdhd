@@ -51,12 +51,12 @@ globalThis.fetch = async (input, init = {}) => {
         crew: [{ job: "Director", name: "David Fincher" }],
       },
       videos: { results: [{ site: "YouTube", type: "Trailer", official: true, key: "abc123", name: "Tráiler oficial" }] },
-      recommendations: list([movie]), similar: list([movie]),
+      recommendations: list([movie, { ...movie, id: 999, title: "No disponible" }]), similar: list([movie, { ...movie, id: 999, title: "No disponible" }]),
       external_ids: { imdb_id: "tt0137523" },
     });
     if (path === "/tv/1396") return reply({
       ...series, episode_run_time: [49], number_of_seasons: 5, number_of_episodes: 62,
-      genres: [{ id: 18, name: "Drama" }], created_by: [{ name: "Vince Gilligan" }],
+      genres: [{ id: 18, name: "Drama" }, { id: 80, name: "Crimen" }], created_by: [{ name: "Vince Gilligan" }],
       seasons: [{ id: 3572, season_number: 1, name: "Temporada 1", overview: "", poster_path: null, air_date: "2008-01-20", episode_count: 7 }],
       credits: { cast: [], crew: [] }, videos: { results: [] },
       recommendations: list([series]), similar: list([series]), external_ids: {},
@@ -74,6 +74,11 @@ globalThis.fetch = async (input, init = {}) => {
     assert.equal(init.headers.authorization, "Bearer test-anon-key");
     assert.equal(url.pathname, "/rest/v1/playback_sources");
     const tmdbId = url.searchParams.get("tmdb_id") || "";
+    const select = url.searchParams.get("select") || "";
+    if (select === "tmdb_id" && tmdbId.startsWith("eq.")) {
+      const id = Number(tmdbId.slice(3));
+      return reply([550, 1396].includes(id) ? [{ tmdb_id: id }] : []);
+    }
     if (tmdbId === "eq.550") return reply([
       { id: "a", tmdb_id: 550, media_type: "movie", season_number: null, episode_number: null, server_name: "Servidor 1", language_code: "es-lat", language_label: "Latino", quality: "HD", embed_url: "https://player.example/embed/550", source_type: "embed", priority: 10 },
       { id: "b", tmdb_id: 550, media_type: "movie", season_number: null, episode_number: null, server_name: "Inseguro", language_code: "sub", language_label: "Subtitulado", quality: null, embed_url: "http://inseguro.example/x", source_type: "embed", priority: 20 },
@@ -118,32 +123,45 @@ const check = (name, fn) => { fn(); passed += 1; console.log(`  ✓ ${name}`); }
   check("health informa configuración sin exponer claves", () => {
     assert.equal(data.tmdb, true);
     assert.equal(data.supabase, true);
+    assert.equal(data.catalog, "supabase-only");
     assert.ok(!JSON.stringify(data).includes("test-"));
   });
 }
 // home
 {
   const data = await (await call("/api/home")).json();
-  check("home: destacados, filas y disponibles de Supabase", () => {
-    assert.equal(data.featured[0].title, "El club de la pelea");
-    assert.equal(data.featured[0].url, "/pelicula/550-el-club-de-la-pelea");
-    assert.equal(data.featured[0].hasSources, true);
+  check("home: solo títulos con fuentes en Supabase", () => {
+    assert.equal(data.featured.length, 2);
+    assert.ok(data.featured.some((t) => t.id === 550));
+    assert.equal(data.movies.length, 1);
+    assert.equal(data.series.length, 1);
     assert.equal(data.available.length, 2);
-    assert.ok(data.available.every((t) => t.hasSources));
+    assert.ok([...data.trending, ...data.movies, ...data.series].every((t) => t.hasSources));
   });
 }
-// catálogo con filtros
+// catálogo limitado a Supabase, con filtros locales
 {
   const data = await (await call("/api/catalog?type=movie&genre=18&year=1999&rating=7&sort=rating")).json();
-  check("catálogo: filtros llegan a TMDB discover", () => assert.equal(data.results[0].id, 550));
+  check("catálogo: filtra solo títulos disponibles", () => {
+    assert.equal(data.totalResults, 1);
+    assert.equal(data.results[0].id, 550);
+  });
+  const empty = await (await call("/api/catalog?type=movie&genre=35")).json();
+  check("catálogo: género sin títulos disponibles devuelve vacío", () => assert.equal(empty.totalResults, 0));
+  const genres = await (await call("/api/genres?type=tv")).json();
+  check("géneros: solo los presentes en el catálogo disponible", () => {
+    assert.deepEqual(genres.genres.map((g) => g.name), ["Crimen", "Drama"]);
+  });
 }
-// buscador (sin personas)
+// buscador limitado a Supabase
 {
   const data = await (await call("/api/search?q=club")).json();
-  check("buscador: filtra personas", () => {
+  check("buscador: encuentra títulos disponibles", () => {
     assert.equal(data.results.length, 1);
     assert.equal(data.results[0].type, "movie");
   });
+  const missing = await (await call("/api/search?q=avatar")).json();
+  check("buscador: no muestra títulos fuera de Supabase", () => assert.equal(missing.totalResults, 0));
 }
 // detalle película
 {
@@ -153,12 +171,22 @@ const check = (name, fn) => { fn(); passed += 1; console.log(`  ✓ ${name}`); }
     assert.equal(data.cast[0].name, "Edward Norton");
     assert.equal(data.trailer.key, "abc123");
     assert.equal(data.hasSources, true);
+    assert.deepEqual(data.recommendations.map((t) => t.id), [550]);
+    assert.deepEqual(data.similar.map((t) => t.id), [550]);
   });
 }
 // temporada
 {
   const data = await (await call("/api/season?id=1396&season=1")).json();
   check("temporada: episodios normalizados", () => assert.equal(data.episodes[0].name, "Piloto"));
+  const missingTitle = await call("/api/title?type=movie&id=999");
+  const missingTitleData = await missingTitle.json();
+  check("detalle: título fuera de Supabase devuelve 404", () => {
+    assert.equal(missingTitle.status, 404);
+    assert.equal(missingTitleData.error.code, "TITLE_NOT_AVAILABLE");
+  });
+  const missingSeason = await call("/api/season?id=999&season=1");
+  check("temporada: serie fuera de Supabase devuelve 404", () => assert.equal(missingSeason.status, 404));
 }
 // fuentes película (descarta http)
 {
@@ -193,7 +221,7 @@ const check = (name, fn) => { fn(); passed += 1; console.log(`  ✓ ${name}`); }
 // sitemap y robots
 {
   const xml = await (await call("/sitemap.xml")).text();
-  check("sitemap: base + disponibles + tendencias, sin duplicados", () => {
+  check("sitemap: base + solo disponibles, sin duplicados", () => {
     assert.match(xml, /<loc>https:\/\/pelisvidhd\.example\/<\/loc>/);
     assert.match(xml, /pelicula\/550-el-club-de-la-pelea/);
     assert.match(xml, /serie\/1396-breaking-bad/);
@@ -209,8 +237,8 @@ const check = (name, fn) => { fn(); passed += 1; console.log(`  ✓ ${name}`); }
   const data = await res.json();
   check("sin claves: 503 con las variables que faltan", () => {
     assert.equal(res.status, 503);
-    assert.equal(data.error.code, "TMDB_NOT_CONFIGURED");
-    assert.deepEqual(data.error.details.variables, ["TMDB_ACCESS_TOKEN"]);
+    assert.equal(data.error.code, "CATALOG_NOT_CONFIGURED");
+    assert.deepEqual(data.error.details.variables, ["TMDB_ACCESS_TOKEN", "SUPABASE_URL", "SUPABASE_ANON_KEY"]);
   });
   const res2 = await call("/api/sources?type=movie&id=550", { TMDB_ACCESS_TOKEN: "x", ASSETS: env.ASSETS });
   const data2 = await res2.json();

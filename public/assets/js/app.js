@@ -161,14 +161,25 @@ async function viewHome(signal) {
     return;
   }
   const featured = home.featured.length ? home.featured : home.trending.slice(0, 5);
-  const continueItems = getContinue();
+  const continueItems = getContinue().filter((t) => t.hasSources);
+  if (!featured.length && !home.available.length) {
+    app.innerHTML = `
+    <div class="page">
+      <div class="empty catalog-empty">
+        ${icon("film")}
+        <h1>El catálogo todavía está vacío</h1>
+        <p>Cuando agregues películas o series con servidores activos en Supabase, van a aparecer acá automáticamente.</p>
+      </div>
+    </div>`;
+    return;
+  }
   app.innerHTML = `
     <section class="hero" id="hero" aria-label="Destacado"></section>
     ${railSection({ title: "Seguir viendo", iconName: "history", items: continueItems, progress: true })}
-    ${railSection({ title: "Disponibles para ver ahora", iconName: "play-circle", items: home.available })}
-    ${railSection({ title: "Tendencias de la semana", iconName: "flame", items: home.trending })}
-    ${railSection({ title: "Películas populares", iconName: "film", items: home.movies, href: "/peliculas" })}
-    ${railSection({ title: "Series populares", iconName: "tv", items: home.series, href: "/series" })}
+    ${railSection({ title: "Agregados recientemente", iconName: "play-circle", items: home.available })}
+    ${railSection({ title: "Tendencias del catálogo", iconName: "flame", items: home.trending })}
+    ${railSection({ title: "Películas", iconName: "film", items: home.movies, href: "/peliculas" })}
+    ${railSection({ title: "Series", iconName: "tv", items: home.series, href: "/series" })}
     ${railSection({ title: "Mejor valoradas", iconName: "star", items: home.topRated })}
     ${railSection({ title: "Próximos estrenos", iconName: "calendar", items: home.upcoming, href: "/peliculas?orden=newest" })}
   `;
@@ -186,7 +197,10 @@ function renderHero(featured) {
         <img src="${esc(t.backdrop)}" srcset="${esc(t.backdropSmall || t.backdrop)} 780w, ${esc(t.backdrop)} 1280w" sizes="100vw" alt="" fetchpriority="high" decoding="async">
       </div>
       <div class="hero-content">
-        <span class="hero-kicker">${icon("flame")} Destacado · ${typeLabel(t.type)}</span>
+        <a class="tmdb-logo-badge" href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" aria-label="TMDB, The Movie Database">
+          <img src="/assets/tmdb-logo.svg" alt="TMDB" width="190" height="82" decoding="async">
+        </a>
+        <span class="hero-kicker">${icon("flame")} Disponible en PelisVidHD · ${typeLabel(t.type)}</span>
         <h1>${esc(t.title)}</h1>
         <div class="meta-line">
           ${t.rating ? `<span class="rating">${icon("star-solid")}${t.rating.toFixed(1)}</span>` : ""}
@@ -240,7 +254,7 @@ async function viewCatalog(type, params, signal) {
   <div class="page">
     <div class="page-head">
       <h1>${isMovie ? "Películas" : "Series"}</h1>
-      <p>Explora el catálogo con información actualizada de TMDB. Filtra por género, año y puntuación, y entra a cada título para ver sus servidores.</p>
+      <p>Solo aparecen los títulos disponibles en PelisVidHD. La información, las imágenes y las puntuaciones vienen de TMDB.</p>
     </div>
     <form class="filters" id="filters" aria-label="Filtros del catálogo">
       <div class="field">
@@ -312,7 +326,7 @@ async function viewCatalog(type, params, signal) {
       } else if (data.results.length) {
         resultsEl.innerHTML = `<div class="grid">${cards}</div>`;
       } else {
-        resultsEl.innerHTML = `<div class="empty">${icon("search")}<h2>Sin resultados</h2><p>Ningún título coincide con esos filtros. Prueba con otro género o año.</p></div>`;
+        resultsEl.innerHTML = `<div class="empty">${icon("search")}<h2>Sin resultados</h2><p>Ningún título disponible coincide con esos filtros. Probá con otro género o año.</p></div>`;
       }
       loadMoreWrap.hidden = state.page >= totalPages || !data.results.length;
     } catch (error) {
@@ -354,14 +368,14 @@ async function viewSearch(params, signal) {
   <div class="page">
     <div class="page-head">
       <h1>Buscar</h1>
-      <p>${query ? `Resultados para “${esc(query)}” en TMDB.` : "Escribe en el buscador superior para encontrar películas y series al instante."}</p>
+      <p>${query ? `Resultados para “${esc(query)}” dentro del catálogo disponible.` : "Escribí en el buscador superior para encontrar películas y series disponibles."}</p>
     </div>
     <div class="type-tabs" role="tablist" aria-label="Tipo de resultado">
       ${[["all", "Todo", "layout-grid"], ["movie", "Películas", "film"], ["tv", "Series", "tv"]]
         .map(([value, label, ic]) => `<button type="button" role="tab" data-type="${value}" class="${type === value ? "active" : ""}" aria-selected="${type === value}">${icon(ic)}${label}</button>`).join("")}
     </div>
     <p class="results-count" id="results-count" aria-live="polite"></p>
-    <div id="search-results">${query ? skeletonGrid() : `<div class="empty">${icon("search")}<h2>¿Qué quieres ver hoy?</h2><p>Busca por título y entra directo a la ficha con tráiler, reparto y servidores.</p></div>`}</div>
+    <div id="search-results">${query ? skeletonGrid() : `<div class="empty">${icon("search")}<h2>¿Qué querés ver hoy?</h2><p>Buscá por título dentro del catálogo disponible y entrá directo a la ficha con tráiler, reparto y servidores.</p></div>`}</div>
     <div class="load-more" id="load-more" hidden>
       <button class="btn btn-ghost" type="button" id="load-more-btn">${icon("plus")} Cargar más</button>
     </div>
@@ -391,7 +405,7 @@ async function viewSearch(params, signal) {
       const cards = data.results.map((t) => card(t)).join("");
       if (append) resultsEl.querySelector(".grid")?.insertAdjacentHTML("beforeend", cards);
       else if (data.results.length) resultsEl.innerHTML = `<div class="grid">${cards}</div>`;
-      else resultsEl.innerHTML = `<div class="empty">${icon("search")}<h2>Sin resultados para “${esc(query)}”</h2><p>Revisa la ortografía o prueba con el título original.</p></div>`;
+      else resultsEl.innerHTML = `<div class="empty">${icon("search")}<h2>Sin resultados para “${esc(query)}”</h2><p>Ese título todavía no está disponible en PelisVidHD, o está cargado con otro nombre.</p></div>`;
       loadMoreWrap.hidden = page >= totalPages || !data.results.length;
     } catch (error) {
       if (error.name === "AbortError") return;
@@ -755,8 +769,8 @@ async function renderSeasons(detail, player, signal) {
 /* ---------------- Mi lista / 404 ---------------- */
 function viewMyList() {
   setTitle("Mi lista — PelisVidHD");
-  const favorites = getFavorites();
-  const continueItems = getContinue();
+  const favorites = getFavorites().filter((t) => t.hasSources);
+  const continueItems = getContinue().filter((t) => t.hasSources);
   app.innerHTML = `
   <div class="page">
     <div class="page-head">

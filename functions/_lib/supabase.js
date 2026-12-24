@@ -109,20 +109,37 @@ export function markAvailable(titles, keys) {
   return titles;
 }
 
-/** Títulos distintos con fuentes, para Inicio y el sitemap. */
-export async function getAvailableRefs(env, limit = 200) {
-  if (!supabaseConfigured(env)) return [];
-  const rows = await supabaseFetch(env, "playback_sources", {
-    select: "tmdb_id,media_type,updated_at",
-    is_active: "eq.true",
-    order: "updated_at.desc",
-    limit: 1000,
-  });
+/** Títulos distintos con fuentes: son el único catálogo público del sitio. */
+export async function getAvailableRefs(env, limit = 1000) {
   const seen = new Map();
-  for (const row of rows) {
-    const key = `${row.media_type}:${row.tmdb_id}`;
-    if (!seen.has(key)) seen.set(key, { type: row.media_type, id: row.tmdb_id, updatedAt: row.updated_at });
-    if (seen.size >= limit) break;
+  const batchSize = 1000;
+  for (let offset = 0; seen.size < limit; offset += batchSize) {
+    const rows = await supabaseFetch(env, "playback_sources", {
+      select: "tmdb_id,media_type,updated_at",
+      is_active: "eq.true",
+      order: "updated_at.desc",
+      limit: batchSize,
+      offset,
+    });
+    for (const row of rows) {
+      if (row.media_type !== "movie" && row.media_type !== "tv") continue;
+      const key = `${row.media_type}:${row.tmdb_id}`;
+      if (!seen.has(key)) seen.set(key, { type: row.media_type, id: row.tmdb_id, updatedAt: row.updated_at });
+      if (seen.size >= limit) break;
+    }
+    if (rows.length < batchSize) break;
   }
   return [...seen.values()];
+}
+
+/** Un título solo existe en la web si tiene al menos una fuente activa. */
+export async function isAvailable(env, type, id) {
+  const rows = await supabaseFetch(env, "playback_sources", {
+    select: "tmdb_id",
+    media_type: `eq.${type}`,
+    tmdb_id: `eq.${id}`,
+    is_active: "eq.true",
+    limit: 1,
+  });
+  return rows.length > 0;
 }
