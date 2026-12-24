@@ -168,21 +168,6 @@
 <main class="max-w-[1400px] mx-auto px-[18px] sm:px-7 pb-[110px] md:pb-[70px]">
 
 
-  <!-- REPRODUCTOR EN LA PÁGINA -->
-  <section class="player-card mb-6" id="reproductor" aria-label="Reproductor">
-    <div class="player-shell" id="playerShell"></div>
-    <div id="sourcePanel" aria-live="polite"></div>
-    <div class="server-warning" id="serverWarning" role="note">
-      <p class="flex-1">Estos servidores son externos y pueden mostrar anuncios. Para una mejor experiencia, usa <strong>Brave</strong> o instala <strong>uBlock Origin</strong>.</p>
-      <button id="warningClose" type="button" aria-label="Cerrar aviso">×</button>
-    </div>
-    <div class="player-toolbar">
-      <span class="flex-1"></span>
-      <button id="shareBtn" class="tool-btn" type="button" aria-label="Compartir">↗</button>
-      <button id="lightsBtn" class="tool-btn" type="button" aria-pressed="false" aria-label="Apagar las luces">◉</button>
-      <button id="fullBtn" class="tool-btn" type="button" aria-label="Pantalla completa">⛶</button>
-    </div>
-  </section>
 
   <!-- EPISODIOS (series) -->
   <section class="glass-panel p-6 sm:p-7 mb-5 hidden" id="episodesSection">
@@ -265,7 +250,6 @@
   <span>Powered by TMDB</span>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
 <script src="assets/js/config.js"></script>
 <script src="assets/js/catalog.js"></script>
 <script src="assets/js/details.js"></script>

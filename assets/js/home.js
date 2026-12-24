@@ -399,7 +399,7 @@ async function renderHero(item){
     () => location.href = detailsURL(item);
 
   document.getElementById("heroPlay").onclick =
-    () => location.href = detailsURL(item) + "#reproductor";
+    () => location.href = playerURL(item);
 
   setupHeroMyListButton(item);
 
