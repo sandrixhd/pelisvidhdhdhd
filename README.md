@@ -171,6 +171,23 @@ web y su ficha devuelve 404.
   español → inglés → sin idioma → cualquier otro idioma.
 - Atribución TMDB incluida en el menú lateral y en el pie, como pide su licencia.
 
+- Reproductor v12 clonado de la versión PHP: ruta pantalla completa
+  `/ver/pelicula/{id}` y `/ver/serie/{id}/{temporada}/{episodio}` (noindex),
+  controles propios para directo/HLS (play/pausa, ±10 s, anterior/siguiente,
+  volumen, seek con buffered, pantalla completa, doble toque, teclado,
+  UI que se oculta), menú de ajustes con idioma, servidor, calidad HLS y
+  velocidad, embeds a pantalla completa con engranaje para cambiar
+  idioma/servidor, cambio automático de servidor si uno falla (hasta 4),
+  resume/progreso y siguiente episodio automático al terminar. Las fuentes
+  siguen saliendo de Supabase; no se portaron los extractores/MediaFlow del
+  PHP ni el resplandor ambiente que Nicolás había excluido.
+- Diseño v11 portado desde la versión PHP de Nicolás (`web-editado-ui.zip`):
+  Inter local, fondo `#0F1115`, backdrop ambiental con blur de 8 px y
+  opacidad .75, acento dinámico extraído del backdrop activo (con caché
+  `pvh_acc`, por eso puede verse azul/rojo según la película), hero sin
+  cajas oscuras con máscara inferior, header que se oculta al bajar,
+  categorías y filas del PHP y Continuar viendo con nombre a la derecha.
+  Se conserva el catálogo solo Supabase y el menú junto al logo.
 - Home v10 clonado del modelo enviado por Nicolás: kicker de tipo con
   tracking amplio, logo del título, rating verde, botones grandes
   Ver ahora/Agregar a mi lista en azul petróleo y oscuro, selector

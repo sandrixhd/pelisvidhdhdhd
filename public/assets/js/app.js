@@ -22,9 +22,86 @@ const toastText = document.getElementById("toast-text");
 const toastAction = document.getElementById("toast-action");
 const pageBackdrop = document.getElementById("page-backdrop");
 let currentPageBackdrop = "";
+const hslOf = (r, g, b) => {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+  let h = 0, s = 0;
+  if (mx !== mn) {
+    const d = mx - mn;
+    s = l > .5 ? d / (2 - mx - mn) : d / (mx + mn);
+    h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h /= 6;
+  }
+  return [h, s, l];
+};
+const rgbOfHsl = (h, s, l) => {
+  const f = (p, q, t) => { t = (t + 1) % 1; return t < 1 / 6 ? p + (q - p) * 6 * t : t < 1 / 2 ? q : t < 2 / 3 ? p + (q - p) * (2 / 3 - t) * 6 : p; };
+  const q = l < .5 ? l * (1 + s) : l + s - l * s, p = 2 * l - q;
+  return [f(p, q, h + 1 / 3), f(p, q, h), f(p, q, h - 1 / 3)].map((v) => Math.round(v * 255));
+};
+function applyBackdropAccent(R, G, B, src) {
+  const st = document.documentElement.style;
+  const [h, s0, l0] = hslOf(R, G, B);
+  const sat = Math.min(.62, Math.max(.38, s0));
+  const light = Math.min(.62, Math.max(.52, l0));
+  const acc = `rgb(${rgbOfHsl(h, sat, light)})`;
+  const hov = `rgb(${rgbOfHsl(h, sat, Math.min(.72, light + .08))})`;
+  const deep = `rgb(${rgbOfHsl(h, sat, Math.max(.4, light - .08))})`;
+  const amb = `${R},${G},${B}`;
+  st.setProperty("--ambient-rgb", amb);
+  st.setProperty("--accent", acc);
+  st.setProperty("--accent-2", acc);
+  st.setProperty("--accent-strong", acc);
+  st.setProperty("--accent-deep", deep);
+  st.setProperty("--accent-hover", hov);
+  try {
+    const cache = JSON.parse(localStorage.getItem("pvh_acc") || "{}");
+    cache[src] = [amb, acc, hov, deep];
+    const keys = Object.keys(cache);
+    if (keys.length > 40) delete cache[keys[0]];
+    localStorage.setItem("pvh_acc", JSON.stringify(cache));
+  } catch { /* sin almacenamiento */ }
+}
+function extractBackdropAccent(url) {
+  try {
+    const cache = JSON.parse(localStorage.getItem("pvh_acc") || "{}");
+    const saved = cache[url];
+    if (saved) {
+      const st = document.documentElement.style;
+      st.setProperty("--ambient-rgb", saved[0]);
+      st.setProperty("--accent", saved[1]);
+      st.setProperty("--accent-2", saved[1]);
+      st.setProperty("--accent-strong", saved[1]);
+      st.setProperty("--accent-hover", saved[2]);
+      st.setProperty("--accent-deep", saved[3] || saved[1]);
+      return;
+    }
+  } catch { /* se extrae de nuevo */ }
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 24;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0, 24, 24);
+      const data = ctx.getImageData(0, 0, 24, 24).data;
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const mx = Math.max(data[i], data[i + 1], data[i + 2]);
+        const mn = Math.min(data[i], data[i + 1], data[i + 2]);
+        if (mx < 40 || mx - mn < 25) continue;
+        r += data[i]; g += data[i + 1]; b += data[i + 2]; n++;
+      }
+      if (n > 8) applyBackdropAccent(r / n | 0, g / n | 0, b / n | 0, url);
+    } catch { /* sin CORS: queda el acento anterior */ }
+  };
+  img.src = url;
+}
 function setPageBackdrop(url) {
   if (!pageBackdrop || !url || url === currentPageBackdrop) return;
   currentPageBackdrop = url;
+  extractBackdropAccent(url);
   const layers = [...pageBackdrop.querySelectorAll(".page-backdrop-img")];
   const active = layers.find((img) => img.classList.contains("active")) || layers[0];
   const next = layers.find((img) => img !== active) || layers[1];
@@ -190,9 +267,7 @@ function card(title, { progress = false } = {}) {
 
 function continueCard(title) {
   rememberCardTitle(title);
-  const href = title.season && title.episode
-    ? `${title.url}?temporada=${title.season}&episodio=${title.episode}#reproductor`
-    : `${title.url}#reproductor`;
+  const href = watchUrl(title, title.season || 1, title.episode || 1);
   const pct = Number.isFinite(title.progressPct) ? Math.max(0, Math.min(100, title.progressPct)) : null;
   return `
   <article class="continue-card">
@@ -201,11 +276,15 @@ function continueCard(title) {
         ${title.backdropSmall || title.backdrop
           ? `<img src="${esc(title.backdropSmall || title.backdrop)}" alt="" loading="lazy" decoding="async">`
           : posterImg(title)}
-        <span class="continue-overlay">
-          <strong>${esc(title.title)}</strong>
-          <small>${title.season && title.episode ? `Temporada ${title.season} · Episodio ${title.episode}` : typeLabel(title.type)}${pct !== null ? ` · ${Math.round(pct)}%` : ""}</small>
-        </span>
+        <span class="continue-shade" aria-hidden="true"></span>
+        <span class="continue-overlay"><strong>${esc(title.title)}</strong></span>
         ${pct !== null ? `<span class="continue-progress"><span style="width:${pct}%"></span></span>` : ""}
+      </span>
+      <span class="continue-meta">
+        <span>${title.season && title.episode ? `T${title.season} E${title.episode}` : typeLabel(title.type)}</span>
+        ${title.year ? `<span>${title.year}</span>` : ""}
+        ${title.rating ? `<span class="continue-rating">${icon("star")} ${Number(title.rating).toFixed(1)}</span>` : ""}
+        ${pct !== null ? `<span>${Math.round(pct)}%</span>` : ""}
       </span>
     </a>
     <button class="continue-remove" type="button" data-continue-remove="${title.type}:${title.id}"
@@ -438,7 +517,7 @@ function renderHero(featured) {
         </div>
         <p class="hero-overview">${esc(t.overview || "Descubre todos los detalles, el reparto y el tráiler oficial.")}</p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="${esc(t.url)}#reproductor">${icon("play")} Ver ahora</a>
+          <a class="btn btn-primary" href="${watchUrl(t)}">${icon("play")} Ver ahora</a>
           <button class="btn btn-ghost hero-list-btn ${saved ? "saved" : ""}" type="button" data-card-fav="${t.type}:${t.id}" aria-pressed="${saved}">
             ${icon(saved ? "check" : "plus")}<span>${saved ? "En mi lista" : "Agregar a mi lista"}</span>
           </button>
@@ -777,7 +856,7 @@ async function viewDetail(type, id, params, signal) {
           </div>
           <p class="detail-overview">${esc(detail.overview || "Sinopsis no disponible en TMDB para este título.")}</p>
           <div class="detail-actions">
-            <a class="btn btn-primary" href="#reproductor">${icon("play")} Ver ahora</a>
+            <a class="btn btn-primary" href="${watchUrl(detail, Math.max(1, Number(params.get("temporada")) || 1), Math.max(1, Number(params.get("episodio")) || 1))}">${icon("play")} Ver ahora</a>
             ${detail.trailer ? `<a class="btn btn-ghost" href="#trailer">${icon("video")} Tráiler</a>` : ""}
             <button class="btn btn-ghost ${saved ? "saved" : ""}" type="button" id="fav-btn" aria-pressed="${saved}">
               ${icon(saved ? "check" : "bookmark")}<span>${saved ? "En mi lista" : "Mi lista"}</span>
@@ -1289,12 +1368,497 @@ function navigate(path) {
   }
 }
 
+
+/* ---------------- Reproductor pantalla completa (clon PHP) ---------------- */
+let cleanupWatch = null;
+const wpIcon = (name) => {
+  const paths = {
+    play: '<path d="M7 4.8v14.4c0 .9 1 1.5 1.8 1L20 13a1.2 1.2 0 0 0 0-2L8.8 3.8C8 3.3 7 3.9 7 4.8Z" fill="currentColor"/>',
+    pause: '<rect x="6" y="4" width="4" height="16" rx="1.2" fill="currentColor"/><rect x="14" y="4" width="4" height="16" rx="1.2" fill="currentColor"/>',
+    back: '<path d="m15 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>',
+    back10: '<path d="M11 5a7 7 0 1 1-6.3 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><text x="12.5" y="15.5" font-size="7" text-anchor="middle" font-weight="800" fill="currentColor">10</text>',
+    fwd10: '<path d="M13 5a7 7 0 1 0 6.3 4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><text x="11.5" y="15.5" font-size="7" text-anchor="middle" font-weight="800" fill="currentColor">10</text>',
+    prev: '<path d="M18 5l-9 7 9 7zM5 5h2v14H5z" fill="currentColor"/>',
+    next: '<path d="M6 5l9 7-9 7zM17 5h2v14h-2z" fill="currentColor"/>',
+    vol: '<path d="M4 9v6h4l5 4V5L8 9H4Z" fill="currentColor"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    mute: '<path d="M4 9v6h4l5 4V5L8 9H4Z" fill="currentColor"/><path d="m16 9 5 6m0-6-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+    exit: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  };
+  return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${paths[name] || paths.play}</svg>`;
+};
+const watchUrl = (title, season = 1, episode = 1) => title.type === "tv"
+  ? `/ver/serie/${title.id}/${season}/${episode}`
+  : `/ver/pelicula/${title.id}`;
+const fmtTime = (seconds) => {
+  if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+  const total = Math.floor(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+};
+
+async function viewWatch(type, id, season, episode, signal) {
+  document.body.classList.add("watch-mode");
+  app.innerHTML = `<div class="watch-loading"><span class="spinner"></span><p>Cargando reproductor…</p></div>`;
+  let detail;
+  let sources = [];
+  try {
+    const [titleData, sourceData] = await Promise.all([
+      getTitle(type, id, { signal }),
+      getSources({ type, id, season, episode }, { signal }),
+    ]);
+    detail = titleData;
+    sources = sourceData.sources || [];
+  } catch (error) {
+    if (error.name === "AbortError") return;
+    app.innerHTML = `<div class="watch-loading">${errorBox(error)}<a class="btn btn-ghost" href="/">Volver al inicio</a></div>`;
+    bindRetry();
+    return;
+  }
+  setTitle(`Ver ${detail.title}${type === "tv" ? ` T${season}E${episode}` : ""} — PelisVidHD`);
+  setPageBackdrop(detail.backdrop);
+  const detailHref = detail.url;
+  const seasonInfo = detail.seasons?.find((s) => s.seasonNumber === season);
+  const prevHref = type === "tv" && episode > 1 ? `/ver/serie/${id}/${season}/${episode - 1}` : "";
+  let nextHref = "";
+  if (type === "tv") {
+    if (seasonInfo && episode < seasonInfo.episodeCount) nextHref = `/ver/serie/${id}/${season}/${episode + 1}`;
+    else if (detail.seasons?.some((s) => s.seasonNumber === season + 1)) nextHref = `/ver/serie/${id}/${season + 1}/1`;
+  }
+  const vtitle = `${detail.title}${type === "tv" ? ` T${season}E${episode}` : ""}${detail.year ? ` (${detail.year})` : ""}`;
+
+  app.innerHTML = `
+  <main class="watch-player is-idle" id="watch-player">
+    <video class="watch-video" playsinline webkit-playsinline preload="metadata"
+      ${detail.backdrop ? `poster="${esc(detail.backdrop)}"` : ""} aria-label="${esc(vtitle)}"></video>
+    <iframe class="watch-frame" title="Reproductor" allowfullscreen
+      allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+      referrerpolicy="strict-origin-when-cross-origin"></iframe>
+    <header class="watch-top">
+      <a class="watch-btn" href="${esc(detailHref)}" aria-label="Volver">${wpIcon("back")}</a>
+      <h1 class="watch-title">${esc(vtitle)}</h1>
+      <button class="watch-btn watch-gear" type="button" data-watch-act="settings" aria-label="Ajustes">${icon("settings")}</button>
+    </header>
+    <div class="watch-center" hidden>
+      <div class="watch-spin"></div>
+      <p class="watch-msg"></p>
+      <div class="watch-acts"></div>
+    </div>
+    <button class="watch-bigplay" type="button" data-watch-act="bigplay" aria-label="Reproducir" hidden>${wpIcon("play")}</button>
+    <div class="watch-ui">
+      <div class="watch-seek">
+        <span class="watch-time" data-cur>0:00</span>
+        <div class="watch-track" role="slider" aria-label="Progreso" tabindex="0">
+          <div class="watch-buf"></div><div class="watch-prog"></div><div class="watch-knob"></div>
+        </div>
+        <span class="watch-time" data-dur>0:00</span>
+      </div>
+      <div class="watch-row">
+        <div class="watch-grp">
+          ${prevHref ? `<a class="watch-btn" href="${prevHref}" aria-label="Capítulo anterior">${wpIcon("prev")}</a>` : ""}
+          <button class="watch-btn" type="button" data-watch-act="back10" aria-label="Retroceder 10 segundos">${wpIcon("back10")}</button>
+          <button class="watch-btn watch-btn-main" type="button" data-watch-act="play" aria-label="Reproducir / pausar">${wpIcon("play")}</button>
+          <button class="watch-btn" type="button" data-watch-act="fwd10" aria-label="Avanzar 10 segundos">${wpIcon("fwd10")}</button>
+          ${nextHref ? `<a class="watch-btn" href="${nextHref}" aria-label="Capítulo siguiente">${wpIcon("next")}</a>` : ""}
+          <div class="watch-vol">
+            <button class="watch-btn" type="button" data-watch-act="mute" aria-label="Silenciar">${wpIcon("vol")}</button>
+            <input class="watch-range" type="range" min="0" max="1" step="0.02" value="1" aria-label="Volumen">
+          </div>
+        </div>
+        <div class="watch-grp">
+          <button class="watch-btn" type="button" data-watch-act="settings" aria-label="Ajustes">${icon("settings")}</button>
+          <button class="watch-btn" type="button" data-watch-act="full" aria-label="Pantalla completa">${wpIcon("full")}</button>
+        </div>
+      </div>
+    </div>
+    <div class="watch-menu" hidden></div>
+  </main>`;
+
+  const root = document.getElementById("watch-player");
+  const video = root.querySelector(".watch-video");
+  const frame = root.querySelector(".watch-frame");
+  const center = root.querySelector(".watch-center");
+  const centerMsg = root.querySelector(".watch-msg");
+  const centerActs = root.querySelector(".watch-acts");
+  const bigPlay = root.querySelector(".watch-bigplay");
+  const menu = root.querySelector(".watch-menu");
+  const track = root.querySelector(".watch-track");
+  const prog = root.querySelector(".watch-prog");
+  const buf = root.querySelector(".watch-buf");
+  const knob = root.querySelector(".watch-knob");
+  const curEl = root.querySelector("[data-cur]");
+  const durEl = root.querySelector("[data-dur]");
+  const volEl = root.querySelector(".watch-range");
+
+  const state = {
+    sources, current: null, failed: new Set(), token: 0, started: false,
+    rate: 1, panel: "", auto: 0, isFrame: false, dragging: false, lastProgressSave: 0,
+  };
+  let hls = null;
+  let idleTimer = null;
+  let loadTimer = null;
+
+  const langOf = (s) => s.language || "Sin idioma";
+  const isNative = (s) => s && (s.sourceType === "hls" || s.sourceType === "direct"
+    || /\.(m3u8|mp4|webm|mov)(\?|$)/i.test(s.url));
+  const preferred = () => {
+    const prefs = getPlaybackPrefs();
+    const ok = (s) => !state.failed.has(s.id);
+    return sources.find((s) => ok(s) && s.languageCode === prefs.languageCode && s.server === prefs.serverName)
+      || sources.find((s) => ok(s) && s.languageCode === prefs.languageCode)
+      || sources.find((s) => ok(s) && s.server === prefs.serverName)
+      || sources.find(ok) || sources[0] || null;
+  };
+
+  function setState(kind, message = "", actions = []) {
+    center.classList.toggle("is-error", kind === "error");
+    if (kind === "playing" || kind === "idle") {
+      center.hidden = true;
+    } else {
+      center.hidden = false;
+      centerMsg.textContent = message;
+      centerActs.innerHTML = "";
+      actions.forEach(([label, fn, primary]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `watch-act${primary ? " watch-act-primary" : ""}`;
+        b.textContent = label;
+        b.addEventListener("click", fn);
+        centerActs.append(b);
+      });
+    }
+    bigPlay.hidden = !(kind === "idle" && !state.isFrame);
+  }
+  function destroyHls() {
+    if (hls) { try { hls.destroy(); } catch { /* ya destruido */ } hls = null; }
+  }
+  function detach() {
+    destroyHls();
+    video.removeAttribute("src");
+    try { video.load(); } catch { /* sin load */ }
+  }
+  function failCurrent() {
+    if (state.current) state.failed.add(state.current.id);
+    const next = sources.find((s) => !state.failed.has(s.id)
+      && (!state.current || s.languageCode === state.current.languageCode))
+      || sources.find((s) => !state.failed.has(s.id));
+    if (next && state.auto < 4) {
+      state.auto++;
+      toast(`Probando ${next.server}…`);
+      selectServer(next);
+      return;
+    }
+    setState("error", "Este servidor no pudo cargar. Prueba con otro.", [
+      ["Reintentar", () => { state.failed.clear(); state.auto = 0; selectServer(preferred()); }, true],
+      ["Elegir servidor", () => { state.panel = "server"; renderMenu(); }],
+    ]);
+  }
+  async function selectServer(source) {
+    if (!source) {
+      setState("error", `Todavía no hay servidores para este ${type === "tv" ? "episodio" : "título"}.`, [
+        ["Volver a la ficha", () => navigate(detailHref), true],
+      ]);
+      return;
+    }
+    state.current = source;
+    state.started = false;
+    const token = ++state.token;
+    savePlaybackPrefs({ languageCode: source.languageCode, serverName: source.server });
+    saveContinue(detail, type === "tv" ? season : null, type === "tv" ? episode : null);
+    clearTimeout(loadTimer);
+    setState("loading", `Cargando ${source.server}…`);
+    if (!isNative(source)) {
+      state.isFrame = true;
+      root.classList.add("is-frame");
+      detach();
+      frame.src = source.url;
+      frame.onload = () => { if (token === state.token) { state.started = true; setState("playing"); } };
+      loadTimer = setTimeout(() => { if (token === state.token && !state.started) setState("playing"); }, 20000);
+      return;
+    }
+    state.isFrame = false;
+    root.classList.remove("is-frame");
+    frame.removeAttribute("src");
+    detach();
+    video.playbackRate = state.rate;
+    const isHls = source.sourceType === "hls" || /\.m3u8(\?|$)/i.test(source.url);
+    loadTimer = setTimeout(() => {
+      if (token === state.token && !state.started) failCurrent();
+    }, 20000);
+    if (isHls && !video.canPlayType("application/vnd.apple.mpegurl")) {
+      try {
+        await loadHlsJs();
+        if (token !== state.token) return;
+        if (window.Hls?.isSupported()) {
+          hls = new window.Hls();
+          hls.on(window.Hls.Events.MANIFEST_PARSED, () => video.play().catch(() => setState("idle")));
+          hls.on(window.Hls.Events.ERROR, (_event, data) => {
+            if (data?.fatal && token === state.token && !state.started) failCurrent();
+          });
+          hls.loadSource(source.url);
+          hls.attachMedia(video);
+          return;
+        }
+      } catch { /* cae al src directo */ }
+    }
+    video.src = source.url;
+    video.play().catch(() => setState("idle"));
+  }
+
+  const syncPlay = () => {
+    const btn = root.querySelector('[data-watch-act="play"]');
+    if (btn) btn.innerHTML = wpIcon(video.paused ? "play" : "pause");
+  };
+  const syncVol = () => {
+    const muted = video.muted || video.volume === 0;
+    const btn = root.querySelector('[data-watch-act="mute"]');
+    if (btn) btn.innerHTML = wpIcon(muted ? "mute" : "vol");
+    volEl.value = video.muted ? 0 : video.volume;
+  };
+  const syncTime = () => {
+    const duration = video.duration || 0;
+    const pct = duration ? (video.currentTime / duration) * 100 : 0;
+    prog.style.width = `${pct}%`;
+    knob.style.left = `${pct}%`;
+    curEl.textContent = fmtTime(video.currentTime);
+    durEl.textContent = fmtTime(duration);
+    try {
+      if (video.buffered.length && duration) {
+        buf.style.width = `${(video.buffered.end(video.buffered.length - 1) / duration) * 100}%`;
+      }
+    } catch { /* sin buffered */ }
+  };
+  const toggle = () => {
+    if (!state.current) return selectServer(preferred());
+    if (video.paused) video.play().catch(() => setState("idle"));
+    else video.pause();
+  };
+  const seekBy = (delta) => {
+    if (video.duration) video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + delta));
+  };
+  const isFull = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const toggleFull = () => {
+    if (isFull()) document.exitFullscreen?.();
+    else root.requestFullscreen?.() || root.webkitRequestFullscreen?.();
+  };
+  const wake = () => {
+    root.classList.remove("is-idle");
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+      if (!video.paused && !state.panel) root.classList.add("is-idle");
+    }, 3000);
+  };
+
+  const actions = {
+    play: toggle, bigplay: toggle,
+    back10: () => seekBy(-10), fwd10: () => seekBy(10),
+    mute: () => { video.muted = !video.muted; if (!video.muted && video.volume === 0) video.volume = .6; },
+    full: toggleFull,
+    settings: () => { state.panel = state.panel ? "" : "main"; renderMenu(); },
+  };
+  root.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-watch-act]");
+    if (!btn) return;
+    event.preventDefault();
+    actions[btn.dataset.watchAct]?.();
+    wake();
+  });
+  volEl.addEventListener("input", () => { video.muted = false; video.volume = Number(volEl.value); });
+  let lastTap = 0;
+  video.addEventListener("click", (event) => {
+    const now = Date.now();
+    const rect = video.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width;
+    if (now - lastTap < 320) {
+      lastTap = 0;
+      if (x < .4) seekBy(-10);
+      else if (x > .6) seekBy(10);
+      else toggleFull();
+      return;
+    }
+    lastTap = now;
+    setTimeout(() => { if (lastTap === now) toggle(); }, 330);
+  });
+  const seekTo = (clientX) => {
+    const rect = track.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    if (video.duration) { video.currentTime = pct * video.duration; syncTime(); }
+  };
+  track.addEventListener("pointerdown", (event) => {
+    state.dragging = true;
+    root.classList.add("is-seeking");
+    track.setPointerCapture(event.pointerId);
+    seekTo(event.clientX);
+  });
+  track.addEventListener("pointermove", (event) => { if (state.dragging) seekTo(event.clientX); });
+  const endDrag = () => { state.dragging = false; root.classList.remove("is-seeking"); };
+  track.addEventListener("pointerup", endDrag);
+  track.addEventListener("pointercancel", endDrag);
+  ["pointermove", "pointerdown", "touchstart"].forEach((name) =>
+    root.addEventListener(name, wake, { passive: true }));
+
+  const onKey = (event) => {
+    if (!document.body.classList.contains("watch-mode")) return;
+    const key = event.key.toLowerCase();
+    if (key === " " || key === "k") { event.preventDefault(); toggle(); }
+    else if (event.key === "ArrowLeft") seekBy(-5);
+    else if (event.key === "ArrowRight") seekBy(5);
+    else if (event.key === "ArrowUp") { event.preventDefault(); video.volume = Math.min(1, video.volume + .05); video.muted = false; }
+    else if (event.key === "ArrowDown") { event.preventDefault(); video.volume = Math.max(0, video.volume - .05); }
+    else if (key === "f") toggleFull();
+    else if (key === "m") actions.mute();
+    else if (key === "j" && prevHref) navigate(prevHref);
+    else if (key === "l" && nextHref) navigate(nextHref);
+    wake();
+  };
+  document.addEventListener("keydown", onKey);
+  const onFullChange = () => {
+    const btn = root.querySelector('[data-watch-act="full"]');
+    if (btn) btn.innerHTML = wpIcon(isFull() ? "exit" : "full");
+  };
+  document.addEventListener("fullscreenchange", onFullChange);
+
+  function menuRow(iconName, label, value, panelName) {
+    return `<button type="button" class="watch-row2" data-panel="${panelName}">
+      ${icon(iconName)}<span class="watch-l">${esc(label)}</span>
+      <span class="watch-v">${esc(value)}</span>${icon("chevron-right")}</button>`;
+  }
+  function menuRadio(label, on, attrs, tag = "", off = false) {
+    return `<button type="button" class="watch-radio ${on ? "is-on" : ""} ${off ? "is-off" : ""}" ${attrs}>
+      <span class="watch-l">${esc(label)}</span>${tag ? `<em>${esc(tag)}</em>` : ""}</button>`;
+  }
+  function renderMenu() {
+    if (!state.panel) { menu.hidden = true; menu.innerHTML = ""; wake(); return; }
+    menu.hidden = false;
+    root.classList.remove("is-idle");
+    const head = (title) => `<div class="watch-mh">
+      <button type="button" class="watch-btn watch-btn-small" data-panel="main" aria-label="Atrás">${wpIcon("back")}</button>
+      <span>${esc(title)}</span></div>`;
+    if (state.panel === "main") {
+      const levels = hls?.levels || [];
+      menu.innerHTML = `
+        ${sources.length ? menuRow("globe", "Idioma", state.current ? langOf(state.current) : "", "language") : ""}
+        ${sources.length ? menuRow("server", "Servidor", state.current?.server || "", "server") : ""}
+        ${levels.length && !state.isFrame ? menuRow("monitor-play", "Calidad", hls.autoLevelEnabled ? "Auto" : `${levels[hls.currentLevel]?.height || "?"}p`, "quality") : ""}
+        ${!state.isFrame ? menuRow("gauge", "Velocidad", state.rate === 1 ? "Normal" : `${state.rate}×`, "speed") : ""}`;
+    } else if (state.panel === "language") {
+      const languages = [...new Map(sources.map((s) => [s.languageCode, langOf(s)])).entries()];
+      menu.innerHTML = head("Idioma") + languages.map(([code, label]) =>
+        menuRadio(label, state.current?.languageCode === code, `data-language="${esc(code)}"`)).join("");
+    } else if (state.panel === "server") {
+      const pool = sources.filter((s) => s.languageCode === state.current?.languageCode);
+      menu.innerHTML = head("Servidor") + pool.map((s) =>
+        menuRadio(s.server, state.current?.id === s.id, `data-source="${esc(s.id)}"`, s.quality || "", state.failed.has(s.id))).join("");
+    } else if (state.panel === "quality") {
+      const levels = hls?.levels || [];
+      menu.innerHTML = head("Calidad")
+        + menuRadio("Auto", hls?.autoLevelEnabled, `data-quality="-1"`)
+        + levels.map((level, index) => [level, index]).sort((a, b) => b[0].height - a[0].height)
+          .map(([level, index]) => menuRadio(`${level.height || "?"}p`, !hls.autoLevelEnabled && hls.currentLevel === index, `data-quality="${index}"`)).join("");
+    } else if (state.panel === "speed") {
+      menu.innerHTML = head("Velocidad") + [0.5, 0.75, 1, 1.25, 1.5, 2].map((rate) =>
+        menuRadio(rate === 1 ? "Normal" : `${rate}×`, state.rate === rate, `data-rate="${rate}"`)).join("");
+    }
+    menu.querySelectorAll("[data-panel]").forEach((btn) => btn.addEventListener("click", () => {
+      state.panel = btn.dataset.panel;
+      renderMenu();
+    }));
+    menu.querySelectorAll("[data-language]").forEach((btn) => btn.addEventListener("click", () => {
+      const pick = sources.find((s) => s.languageCode === btn.dataset.language && !state.failed.has(s.id))
+        || sources.find((s) => s.languageCode === btn.dataset.language);
+      state.panel = "main";
+      if (pick) selectServer(pick);
+      renderMenu();
+    }));
+    menu.querySelectorAll("[data-source]").forEach((btn) => btn.addEventListener("click", () => {
+      const pick = sources.find((s) => String(s.id) === btn.dataset.source);
+      state.panel = "main";
+      if (pick) selectServer(pick);
+      renderMenu();
+    }));
+    menu.querySelectorAll("[data-quality]").forEach((btn) => btn.addEventListener("click", () => {
+      if (hls) hls.currentLevel = Number(btn.dataset.quality);
+      state.panel = "main";
+      renderMenu();
+    }));
+    menu.querySelectorAll("[data-rate]").forEach((btn) => btn.addEventListener("click", () => {
+      state.rate = Number(btn.dataset.rate);
+      video.playbackRate = state.rate;
+      state.panel = "main";
+      renderMenu();
+    }));
+  }
+  document.addEventListener("pointerdown", (event) => {
+    if (state.panel && !menu.contains(event.target) && !event.target.closest('[data-watch-act="settings"]')) {
+      state.panel = "";
+      renderMenu();
+    }
+  });
+
+  video.addEventListener("loadedmetadata", () => {
+    const saved = getContinue().find((i) => i.type === type && i.id === id
+      && (type !== "tv" || (i.season === season && i.episode === episode)));
+    if (saved?.progressSeconds > 10 && saved.progressPct < 95 && saved.progressSeconds < video.duration - 15) {
+      video.currentTime = saved.progressSeconds;
+      toast("Continuando donde ibas");
+    }
+    syncTime();
+  });
+  video.addEventListener("canplay", () => { state.started = true; clearTimeout(loadTimer); setState("playing"); });
+  video.addEventListener("playing", () => { state.started = true; clearTimeout(loadTimer); setState("playing"); syncPlay(); wake(); });
+  video.addEventListener("waiting", () => { if (state.started) setState("loading", "Cargando…"); });
+  video.addEventListener("seeked", () => { if (state.started && !video.paused) setState("playing"); });
+  video.addEventListener("play", () => { syncPlay(); wake(); });
+  video.addEventListener("pause", () => { syncPlay(); root.classList.remove("is-idle"); });
+  video.addEventListener("ended", () => {
+    syncPlay();
+    saveContinue(detail, type === "tv" ? season : null, type === "tv" ? episode : null, {
+      pct: 100, seconds: video.duration || null, duration: video.duration || null,
+    });
+    if (nextHref) navigate(nextHref);
+  });
+  video.addEventListener("timeupdate", () => {
+    syncTime();
+    if (!video.duration || Date.now() - state.lastProgressSave < 5000) return;
+    state.lastProgressSave = Date.now();
+    saveContinue(detail, type === "tv" ? season : null, type === "tv" ? episode : null, {
+      pct: (video.currentTime / video.duration) * 100,
+      seconds: video.currentTime,
+      duration: video.duration,
+    });
+  });
+  video.addEventListener("progress", syncTime);
+  video.addEventListener("durationchange", syncTime);
+  video.addEventListener("volumechange", syncVol);
+  video.addEventListener("error", () => {
+    if (state.current && !hls && !state.started) failCurrent();
+  });
+
+  cleanupWatch = () => {
+    clearTimeout(idleTimer);
+    clearTimeout(loadTimer);
+    document.removeEventListener("keydown", onKey);
+    document.removeEventListener("fullscreenchange", onFullChange);
+    destroyHls();
+    video.pause();
+    frame.removeAttribute("src");
+  };
+  syncVol();
+  syncTime();
+  wake();
+  selectServer(preferred());
+}
+
 async function router(force = false) {
   routeController?.abort();
   routeController = new AbortController();
   const { signal } = routeController;
   clearInterval(heroTimer);
-  document.body.classList.remove("theater-mode", "filters-open-body");
+  cleanupWatch?.();
+  cleanupWatch = null;
+  document.body.classList.remove("theater-mode", "filters-open-body", "watch-mode");
   hideSuggestions();
   closeSpotlight();
   closeMenu();
@@ -1305,7 +1869,9 @@ async function router(force = false) {
   if (!force && !location.hash) window.scrollTo({ top: 0 });
 
   const detailMatch = path.match(/^\/(pelicula|serie)\/(\d+)(?:-[^/]*)?$/);
-  if (path === "/") await viewHome(signal);
+  const watchMatch = path.match(/^\/ver\/(pelicula|serie)\/(\d+)(?:\/(\d+)\/(\d+))?$/);
+  if (watchMatch) await viewWatch(watchMatch[1] === "serie" ? "tv" : "movie", Number(watchMatch[2]), Number(watchMatch[3] || 1), Number(watchMatch[4] || 1), signal);
+  else if (path === "/") await viewHome(signal);
   else if (path === "/peliculas") await viewCatalog("movie", params, signal);
   else if (path === "/series") await viewCatalog("tv", params, signal);
   else if (path === "/buscar") await viewSearch(params, signal);
@@ -1636,8 +2202,15 @@ if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
 }
 
 let scrollTicking = false;
+let lastScrollY = window.scrollY;
 window.addEventListener("scroll", () => {
-  topbar.classList.toggle("scrolled", window.scrollY > 24);
+  const y = window.scrollY;
+  const down = y > lastScrollY + 6;
+  const up = y < lastScrollY - 6;
+  topbar.classList.toggle("scrolled", y > 24);
+  if (y < 80 || up) topbar.classList.remove("topbar-hidden");
+  else if (down) topbar.classList.add("topbar-hidden");
+  if (down || up) lastScrollY = y;
   if (scrollTicking) return;
   scrollTicking = true;
   requestAnimationFrame(() => {

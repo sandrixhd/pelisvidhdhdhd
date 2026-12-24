@@ -267,6 +267,18 @@ async function page(request, env, url) {
   const origin = siteOrigin(request, env);
   const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : "/";
 
+  const watchMatch = path.match(/^\/ver\/(pelicula|serie)\/(\d+)(?:\/(\d+)\/(\d+))?$/);
+  if (watchMatch) {
+    return shell(request, env, {
+      seo: seoTags({
+        title: "Ver — PelisVidHD",
+        description: "Reproductor de PelisVidHD.",
+        canonical: `${origin}${path}`,
+        image: `${origin}/assets/og-cover.svg`,
+        robots: "noindex,nofollow",
+      }),
+    });
+  }
   const detailMatch = path.match(/^\/(pelicula|serie)\/(\d+)(?:-[^/]*)?$/);
   if (detailMatch) {
     const type = detailMatch[1] === "serie" ? "tv" : "movie";
