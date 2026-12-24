@@ -1,5 +1,12 @@
 {
   "version": 1,
-  "include": ["/*"],
-  "exclude": ["/assets/*", "/manifest.webmanifest"]
+  "include": [
+    "/*"
+  ],
+  "exclude": [
+    "/assets/*",
+    "/manifest.webmanifest",
+    "/sw.js",
+    "/offline.html"
+  ]
 }

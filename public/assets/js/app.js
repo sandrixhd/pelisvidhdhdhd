@@ -15,6 +15,11 @@ const menuCloseBtn = document.getElementById("menu-close");
 const sideMenu = document.getElementById("side-menu");
 const drawerBackdrop = document.getElementById("drawer-backdrop");
 const mobileSearchBtn = document.getElementById("mobile-search-toggle");
+const spotlight = document.getElementById("search-spotlight");
+const spotlightInput = document.getElementById("spotlight-input");
+const spotlightResults = document.getElementById("spotlight-results");
+const toastText = document.getElementById("toast-text");
+const toastAction = document.getElementById("toast-action");
 
 let routeController = null;
 let heroTimer = null;
@@ -39,15 +44,20 @@ function formatRuntime(minutes) {
   const m = minutes % 60;
   return h ? `${h} h ${m ? `${m} min` : ""}`.trim() : `${m} min`;
 }
-function toast(message) {
-  toastEl.textContent = message;
+function toast(message, { actionLabel = null, onAction = null } = {}) {
+  toastText.textContent = message;
+  toastAction.hidden = !actionLabel;
+  toastAction.textContent = actionLabel || "";
+  toastAction.onclick = actionLabel ? () => { hideToast(); onAction?.(); } : null;
   toastEl.hidden = false;
   requestAnimationFrame(() => toastEl.classList.add("show"));
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => {
-    toastEl.classList.remove("show");
-    setTimeout(() => { toastEl.hidden = true; }, 260);
-  }, 2600);
+  toastTimer = setTimeout(hideToast, actionLabel ? 5200 : 2800);
+}
+function hideToast() {
+  clearTimeout(toastTimer);
+  toastEl.classList.remove("show");
+  setTimeout(() => { toastEl.hidden = true; }, 260);
 }
 
 /* ---------------- almacenamiento local ---------------- */
@@ -69,11 +79,54 @@ function toggleFavorite(title) {
   store.write("pelisvidhd:favorites", favorites.slice(0, 200));
   return index < 0;
 }
+function syncFavoriteButtons(title) {
+  const saved = isFavorite(title.type, title.id);
+  document.querySelectorAll(`[data-card-fav="${title.type}:${title.id}"]`).forEach((btn) => {
+    btn.classList.toggle("saved", saved);
+    btn.setAttribute("aria-pressed", String(saved));
+    if (btn.classList.contains("card-fav")) {
+      btn.innerHTML = icon(saved ? "check" : "bookmark");
+      btn.setAttribute("aria-label", `${saved ? "Quitar de" : "Agregar a"} Mi lista: ${title.title}`);
+    } else {
+      btn.innerHTML = `${icon(saved ? "check" : "bookmark")}<span>${saved ? "En mi lista" : "Mi lista"}</span>`;
+    }
+  });
+  const detailBtn = document.getElementById("fav-btn");
+  if (detailBtn && location.pathname.startsWith(title.url.split("?")[0])) {
+    detailBtn.classList.toggle("saved", saved);
+    detailBtn.setAttribute("aria-pressed", String(saved));
+    detailBtn.innerHTML = `${icon(saved ? "check" : "bookmark")}<span>${saved ? "En mi lista" : "Mi lista"}</span>`;
+  }
+  return saved;
+}
 const getContinue = () => store.read("pelisvidhd:continue", []);
-function saveContinue(title, season, episode) {
+function saveContinue(title, season, episode, progress = null) {
+  const previous = getContinue().find((i) => i.type === title.type && i.id === title.id);
   const items = getContinue().filter((i) => !(i.type === title.type && i.id === title.id));
-  items.unshift({ ...title, season: season || null, episode: episode || null, watchedAt: Date.now() });
+  items.unshift({
+    ...title,
+    season: season || null,
+    episode: episode || null,
+    progressPct: progress?.pct ?? previous?.progressPct ?? null,
+    progressSeconds: progress?.seconds ?? previous?.progressSeconds ?? null,
+    durationSeconds: progress?.duration ?? previous?.durationSeconds ?? null,
+    watchedAt: Date.now(),
+  });
   store.write("pelisvidhd:continue", items.slice(0, 30));
+}
+function removeContinue(type, id) {
+  store.write("pelisvidhd:continue", getContinue().filter((i) => !(i.type === type && i.id === id)));
+}
+const getSearchHistory = () => store.read("pelisvidhd:search-history", []);
+function saveSearchHistory(query) {
+  const clean = query.trim();
+  if (clean.length < 2) return;
+  const items = [clean, ...getSearchHistory().filter((q) => q.toLowerCase() !== clean.toLowerCase())];
+  store.write("pelisvidhd:search-history", items.slice(0, 8));
+}
+const getPlaybackPrefs = () => store.read("pelisvidhd:playback-prefs", {});
+function savePlaybackPrefs(patch) {
+  store.write("pelisvidhd:playback-prefs", { ...getPlaybackPrefs(), ...patch });
 }
 
 /* ---------------- componentes ---------------- */
@@ -82,27 +135,66 @@ function posterImg(title, { eager = false } = {}) {
   return `<img src="${esc(title.posterSmall || title.poster)}" srcset="${esc(title.posterSmall || title.poster)} 342w, ${esc(title.poster)} 500w" sizes="(max-width:760px) 140px, 200px" alt="Póster de ${esc(title.title)}" width="500" height="750" loading="${eager ? "eager" : "lazy"}" decoding="async">`;
 }
 
+const cardTitles = new Map();
+function rememberCardTitle(title) {
+  cardTitles.set(`${title.type}:${title.id}`, title);
+}
 function card(title, { progress = false } = {}) {
+  rememberCardTitle(title);
+  const saved = isFavorite(title.type, title.id);
   const href = title.season && title.episode
     ? `${title.url}?temporada=${title.season}&episodio=${title.episode}`
     : title.url;
+  const pct = Number.isFinite(title.progressPct) ? Math.max(0, Math.min(100, title.progressPct)) : null;
   return `
-  <a class="card" href="${esc(href)}" aria-label="${esc(title.title)}${title.year ? ` (${title.year})` : ""}, ${typeLabel(title.type).toLowerCase()}">
-    <span class="card-poster">
-      ${posterImg(title)}
-      ${title.rating ? `<span class="card-rating">${icon("star-solid")}${title.rating.toFixed(1)}</span>` : ""}
-      <span class="card-type">${typeLabel(title.type)}</span>
-      <span class="card-play" aria-hidden="true"><span>${icon("play")}</span></span>
-    </span>
-    <span class="card-info">
-      <h3>${esc(title.title)}</h3>
-      <p>${title.year || "—"}${title.season && title.episode ? ` · T${title.season} E${title.episode}` : ""}</p>
-      ${progress ? `<span class="card-progress"><span style="width:38%"></span></span>` : ""}
-    </span>
-  </a>`;
+  <article class="card">
+    <a class="card-link" href="${esc(href)}" aria-label="${esc(title.title)}${title.year ? ` (${title.year})` : ""}, ${typeLabel(title.type).toLowerCase()}">
+      <span class="card-poster">
+        ${posterImg(title)}
+        ${title.rating ? `<span class="card-rating">${icon("star-solid")}${title.rating.toFixed(1)}</span>` : ""}
+        <span class="card-type">${typeLabel(title.type)}</span>
+        <span class="card-play" aria-hidden="true"><span>${icon("play")}</span></span>
+      </span>
+      <span class="card-info">
+        <h3>${esc(title.title)}</h3>
+        <p>${title.year || "—"}${title.season && title.episode ? ` · T${title.season} E${title.episode}` : ""}</p>
+        ${progress && pct !== null ? `<span class="card-progress"><span style="width:${pct}%"></span></span>` : ""}
+      </span>
+    </a>
+    <button class="card-fav ${saved ? "saved" : ""}" type="button" data-card-fav="${title.type}:${title.id}"
+      aria-pressed="${saved}" aria-label="${saved ? "Quitar de" : "Agregar a"} Mi lista: ${esc(title.title)}">
+      ${icon(saved ? "check" : "bookmark")}
+    </button>
+  </article>`;
 }
 
-function railSection({ title, iconName, items, href, progress = false }) {
+function continueCard(title) {
+  rememberCardTitle(title);
+  const href = title.season && title.episode
+    ? `${title.url}?temporada=${title.season}&episodio=${title.episode}#reproductor`
+    : `${title.url}#reproductor`;
+  const pct = Number.isFinite(title.progressPct) ? Math.max(0, Math.min(100, title.progressPct)) : null;
+  return `
+  <article class="continue-card">
+    <a class="continue-link" href="${esc(href)}" aria-label="Seguir viendo ${esc(title.title)}">
+      <span class="continue-media">
+        ${title.backdropSmall || title.backdrop
+          ? `<img src="${esc(title.backdropSmall || title.backdrop)}" alt="" loading="lazy" decoding="async">`
+          : posterImg(title)}
+        <span class="continue-play">${icon("play")}</span>
+        ${pct !== null ? `<span class="continue-progress"><span style="width:${pct}%"></span></span>` : ""}
+      </span>
+      <span class="continue-info">
+        <strong>${esc(title.title)}</strong>
+        <small>${title.season && title.episode ? `Temporada ${title.season} · Episodio ${title.episode}` : typeLabel(title.type)}${pct !== null ? ` · ${Math.round(pct)}%` : ""}</small>
+      </span>
+    </a>
+    <button class="continue-remove" type="button" data-continue-remove="${title.type}:${title.id}"
+      aria-label="Quitar ${esc(title.title)} de Seguir viendo">${icon("close")}</button>
+  </article>`;
+}
+
+function railSection({ title, iconName, items, href, progress = false, wide = false }) {
   if (!items?.length) return "";
   return `
   <section class="row-section" aria-label="${esc(title)}">
@@ -110,8 +202,60 @@ function railSection({ title, iconName, items, href, progress = false }) {
       <h2>${icon(iconName)}${esc(title)}</h2>
       ${href ? `<a href="${href}">Ver todo ${icon("chevron-right")}</a>` : ""}
     </div>
-    <div class="rail">${items.map((t) => card(t, { progress })).join("")}</div>
+    <div class="rail-wrap" data-rail-wrap>
+      <button class="rail-arrow rail-prev" type="button" data-rail-prev aria-label="Anterior en ${esc(title)}">${icon("chevron-left")}</button>
+      <div class="rail ${wide ? "rail-wide" : ""}" data-rail>
+        ${items.map((t) => wide ? continueCard(t) : card(t, { progress })).join("")}
+      </div>
+      <button class="rail-arrow rail-next" type="button" data-rail-next aria-label="Siguiente en ${esc(title)}">${icon("chevron-right")}</button>
+    </div>
   </section>`;
+}
+
+function bindRails(root = document) {
+  root.querySelectorAll("[data-rail-wrap]:not([data-bound])").forEach((wrap) => {
+    wrap.dataset.bound = "1";
+    const rail = wrap.querySelector("[data-rail]");
+    const prev = wrap.querySelector("[data-rail-prev]");
+    const next = wrap.querySelector("[data-rail-next]");
+    const update = () => {
+      const max = rail.scrollWidth - rail.clientWidth - 4;
+      wrap.classList.toggle("can-prev", rail.scrollLeft > 4);
+      wrap.classList.toggle("can-next", rail.scrollLeft < max);
+      prev.disabled = rail.scrollLeft <= 4;
+      next.disabled = rail.scrollLeft >= max;
+    };
+    prev.addEventListener("click", () => rail.scrollBy({ left: -rail.clientWidth * .82, behavior: "smooth" }));
+    next.addEventListener("click", () => rail.scrollBy({ left: rail.clientWidth * .82, behavior: "smooth" }));
+    rail.addEventListener("scroll", update, { passive: true });
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let startScroll = 0;
+    rail.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "mouse" || event.button !== 0) return;
+      dragging = true; moved = false; startX = event.clientX; startScroll = rail.scrollLeft;
+    });
+    rail.addEventListener("pointermove", (event) => {
+      if (!dragging) return;
+      const dx = event.clientX - startX;
+      if (Math.abs(dx) > 6) {
+        moved = true;
+        rail.classList.add("dragging");
+        rail.scrollLeft = startScroll - dx;
+      }
+    });
+    const stop = () => { dragging = false; rail.classList.remove("dragging"); };
+    rail.addEventListener("pointerup", stop);
+    rail.addEventListener("pointercancel", stop);
+    rail.addEventListener("click", (event) => {
+      if (!moved) return;
+      event.preventDefault();
+      event.stopPropagation();
+      moved = false;
+    }, true);
+    requestAnimationFrame(update);
+  });
 }
 
 function skeletonGrid(count = 12) {
@@ -179,7 +323,7 @@ async function viewHome(signal) {
   }
   app.innerHTML = `
     <section class="hero" id="hero" aria-label="Destacado"></section>
-    ${railSection({ title: "Seguir viendo", iconName: "history", items: continueItems, progress: true })}
+    ${railSection({ title: "Seguir viendo", iconName: "history", items: continueItems, progress: true, wide: true })}
     ${railSection({ title: "Agregados recientemente", iconName: "play-circle", items: home.available })}
     ${railSection({ title: "Tendencias del catálogo", iconName: "flame", items: home.trending })}
     ${railSection({ title: "Películas", iconName: "film", items: home.movies, href: "/peliculas" })}
@@ -188,14 +332,21 @@ async function viewHome(signal) {
     ${railSection({ title: "Próximos estrenos", iconName: "calendar", items: home.upcoming, href: "/peliculas?orden=newest" })}
   `;
   renderHero(featured);
+  bindRails(app);
 }
 
 function renderHero(featured) {
   const hero = document.getElementById("hero");
   if (!hero || !featured.length) return;
   let index = 0;
+  let paused = false;
+  let touchX = null;
+  const duration = 7000;
+
   const draw = () => {
     const t = featured[index];
+    rememberCardTitle(t);
+    const saved = isFavorite(t.type, t.id);
     hero.innerHTML = `
       <div class="hero-media">
         <img src="${esc(t.backdrop)}" srcset="${esc(t.backdropSmall || t.backdrop)} 780w, ${esc(t.backdrop)} 1280w" sizes="100vw" alt="" fetchpriority="high" decoding="async">
@@ -214,27 +365,58 @@ function renderHero(featured) {
         <div class="hero-actions">
           <a class="btn btn-primary" href="${esc(t.url)}#reproductor">${icon("play")} Ver ahora</a>
           <a class="btn btn-ghost" href="${esc(t.url)}">${icon("info-circle")} Más información</a>
+          <button class="btn btn-ghost ${saved ? "saved" : ""}" type="button" data-card-fav="${t.type}:${t.id}" aria-pressed="${saved}">
+            ${icon(saved ? "check" : "bookmark")}<span>${saved ? "En mi lista" : "Mi lista"}</span>
+          </button>
         </div>
       </div>
       <div class="hero-dots" role="tablist" aria-label="Destacados">
-        ${featured.map((_, i) => `<button type="button" data-hero="${i}" class="${i === index ? "active" : ""}" aria-label="Destacado ${i + 1}"></button>`).join("")}
+        ${featured.map((_, i) => `
+          <button type="button" data-hero="${i}" class="${i === index ? "active" : ""}" aria-label="Destacado ${i + 1}">
+            ${i === index ? `<span class="hero-progress" style="animation-duration:${duration}ms"></span>` : ""}
+          </button>`).join("")}
       </div>`;
+    hero.classList.toggle("paused", paused);
     hero.querySelectorAll("[data-hero]").forEach((btn) => btn.addEventListener("click", () => {
       index = Number(btn.dataset.hero);
       draw();
       restart();
     }));
   };
+
+  const step = (delta) => {
+    index = (index + delta + featured.length) % featured.length;
+    draw();
+    restart();
+  };
   const restart = () => {
     clearInterval(heroTimer);
     if (featured.length > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       heroTimer = setInterval(() => {
         if (!document.getElementById("hero")) { clearInterval(heroTimer); return; }
-        index = (index + 1) % featured.length;
-        draw();
-      }, 7000);
+        if (!paused && !document.hidden) step(1);
+      }, duration);
     }
   };
+  const setPaused = (value) => {
+    paused = value;
+    hero.classList.toggle("paused", paused);
+  };
+  hero.addEventListener("mouseenter", () => setPaused(true));
+  hero.addEventListener("mouseleave", () => setPaused(false));
+  hero.addEventListener("focusin", () => setPaused(true));
+  hero.addEventListener("focusout", () => setPaused(false));
+  hero.addEventListener("touchstart", (event) => {
+    touchX = event.touches[0].clientX;
+    setPaused(true);
+  }, { passive: true });
+  hero.addEventListener("touchend", (event) => {
+    const endX = event.changedTouches[0].clientX;
+    if (touchX !== null && Math.abs(endX - touchX) > 48) step(endX < touchX ? 1 : -1);
+    touchX = null;
+    setTimeout(() => setPaused(false), 1200);
+  }, { passive: true });
+
   draw();
   restart();
 }
@@ -258,7 +440,18 @@ async function viewCatalog(type, params, signal) {
       <h1>${isMovie ? "Películas" : "Series"}</h1>
       <p>Solo aparecen los títulos disponibles en PelisVidHD. La información, las imágenes y las puntuaciones vienen de TMDB.</p>
     </div>
+    <div class="catalog-toolbar">
+      <button class="btn btn-ghost filters-open" type="button" id="filters-open" aria-controls="filters" aria-expanded="false">
+        ${icon("filter")} Filtros <span class="filter-count" id="filter-count" hidden></span>
+      </button>
+      <button class="btn btn-ghost filters-clear" type="button" id="filters-clear">${icon("close")} Limpiar todo</button>
+    </div>
+    <div class="filters-backdrop" id="filters-backdrop" hidden></div>
     <form class="filters" id="filters" aria-label="Filtros del catálogo">
+      <div class="filters-head">
+        <strong>${icon("filter")} Filtros</strong>
+        <button class="icon-btn" type="button" id="filters-close" aria-label="Cerrar filtros">${icon("close")}</button>
+      </div>
       <div class="field">
         <label for="f-genre">${icon("layout-grid")} Género</label>
         <select id="f-genre" name="genero"><option value="">Todos los géneros</option></select>
@@ -287,6 +480,10 @@ async function viewCatalog(type, params, signal) {
           <option value="title" ${state.sort === "title" ? "selected" : ""}>Título A–Z</option>
         </select>
       </div>
+      <div class="filters-actions">
+        <button class="btn btn-ghost" type="button" id="filters-clear-sheet">${icon("close")} Limpiar todo</button>
+        <button class="btn btn-primary" type="button" id="filters-apply">${icon("check")} Ver resultados</button>
+      </div>
     </form>
     <p class="results-count" id="results-count" aria-live="polite"></p>
     <div id="catalog-results">${skeletonGrid()}</div>
@@ -307,7 +504,7 @@ async function viewCatalog(type, params, signal) {
     const select = document.getElementById("f-genre");
     if (select) {
       select.innerHTML = `<option value="">Todos los géneros</option>` +
-        genres.map((g) => `<option value="${g.id}" ${String(g.id) === state.genre ? "selected" : ""}>${esc(g.name)}</option>`).join("");
+        genres.map((g) => `<option value="${g.id}" ${String(g.id) === state.genre ? "selected" : ""}>${esc(g.name)}${g.count ? ` (${g.count})` : ""}</option>`).join("");
     }
   } catch { /* el filtro de género queda vacío si TMDB falla */ }
 
@@ -342,7 +539,47 @@ async function viewCatalog(type, params, signal) {
     }
   }
 
-  document.getElementById("filters").addEventListener("change", (event) => {
+  const filtersEl = document.getElementById("filters");
+  const filtersBackdrop = document.getElementById("filters-backdrop");
+  const filterCountEl = document.getElementById("filter-count");
+  const updateFilterCount = () => {
+    const count = [state.genre, state.year, state.rating, state.sort !== "popularity" ? state.sort : ""]
+      .filter(Boolean).length;
+    filterCountEl.hidden = !count;
+    filterCountEl.textContent = count ? String(count) : "";
+  };
+  const openFilters = () => {
+    filtersEl.classList.add("open");
+    filtersBackdrop.hidden = false;
+    document.body.classList.add("filters-open-body");
+    document.getElementById("filters-open")?.setAttribute("aria-expanded", "true");
+  };
+  const closeFilters = () => {
+    filtersEl.classList.remove("open");
+    filtersBackdrop.hidden = true;
+    document.body.classList.remove("filters-open-body");
+    document.getElementById("filters-open")?.setAttribute("aria-expanded", "false");
+  };
+  const clearFilters = () => {
+    state.genre = ""; state.year = ""; state.rating = ""; state.sort = "popularity"; state.page = 1;
+    filtersEl.querySelector('[name="genero"]').value = "";
+    filtersEl.querySelector('[name="ano"]').value = "";
+    filtersEl.querySelector('[name="puntuacion"]').value = "";
+    filtersEl.querySelector('[name="orden"]').value = "popularity";
+    history.replaceState(null, "", catalogPath(type));
+    updateFilterCount();
+    load(false);
+    toast("Filtros limpiados");
+  };
+  document.getElementById("filters-open").addEventListener("click", openFilters);
+  document.getElementById("filters-close").addEventListener("click", closeFilters);
+  document.getElementById("filters-apply").addEventListener("click", closeFilters);
+  filtersBackdrop.addEventListener("click", closeFilters);
+  document.getElementById("filters-clear").addEventListener("click", clearFilters);
+  document.getElementById("filters-clear-sheet").addEventListener("click", clearFilters);
+  updateFilterCount();
+
+  filtersEl.addEventListener("change", (event) => {
     const form = new FormData(event.currentTarget);
     state.genre = form.get("genero") || "";
     state.year = form.get("ano") || "";
@@ -355,6 +592,7 @@ async function viewCatalog(type, params, signal) {
     if (state.rating) query.set("puntuacion", state.rating);
     if (state.sort !== "popularity") query.set("orden", state.sort);
     history.replaceState(null, "", `${catalogPath(type)}${query.toString() ? `?${query}` : ""}`);
+    updateFilterCount();
     load(false);
   });
   loadMoreBtn.addEventListener("click", () => { state.page += 1; load(true); });
@@ -447,12 +685,12 @@ async function viewDetail(type, id, params, signal) {
         ${detail.backdrop ? `<img src="${esc(detail.backdrop)}" srcset="${esc(detail.backdropSmall || detail.backdrop)} 780w, ${esc(detail.backdrop)} 1280w" sizes="100vw" alt="" fetchpriority="high" decoding="async">` : ""}
       </div>
       <div class="detail-inner">
-        <div class="detail-poster">${posterImg(detail, { eager: true })}</div>
+        <div class="detail-poster" style="view-transition-name:poster">${posterImg(detail, { eager: true })}</div>
         <div class="detail-main">
           <span class="hero-kicker">${icon(isTv ? "tv" : "film")} ${typeLabel(type)}</span>
           <h1>${esc(detail.title)}</h1>
           ${detail.tagline ? `<p class="tagline">“${esc(detail.tagline)}”</p>` : ""}
-          <div class="meta-line">
+          <div class="meta-line meta-pills">
             ${detail.rating ? `<span class="rating">${icon("star-solid")}${detail.rating.toFixed(1)} <span style="color:var(--muted);font-weight:600">(${detail.voteCount.toLocaleString("es-ES")} votos)</span></span>` : ""}
             ${detail.year ? `<span>${detail.year}</span>` : ""}
             ${runtime ? `<span>${isTv ? `${runtime} por episodio` : runtime}</span>` : ""}
@@ -530,12 +768,14 @@ async function viewDetail(type, id, params, signal) {
     </div>
   </article>`;
 
-  document.getElementById("fav-btn").addEventListener("click", (event) => {
+  rememberCardTitle(detail);
+  document.getElementById("fav-btn").addEventListener("click", () => {
     const nowSaved = toggleFavorite(detail);
-    event.currentTarget.classList.toggle("saved", nowSaved);
-    event.currentTarget.setAttribute("aria-pressed", String(nowSaved));
-    event.currentTarget.querySelector("span").textContent = nowSaved ? "En mi lista" : "Mi lista";
-    toast(nowSaved ? "Añadido a tu lista" : "Quitado de tu lista");
+    syncFavoriteButtons(detail);
+    toast(nowSaved ? "Añadido a tu lista" : "Quitado de tu lista", {
+      actionLabel: "Deshacer",
+      onAction: () => { toggleFavorite(detail); syncFavoriteButtons(detail); },
+    });
   });
   document.getElementById("share-btn").addEventListener("click", async () => {
     const shareData = { title: `${detail.title} — PelisVidHD`, text: detail.overview?.slice(0, 140) || detail.title, url: location.href };
@@ -549,6 +789,7 @@ async function viewDetail(type, id, params, signal) {
       `<iframe src="https://www.youtube-nocookie.com/embed/${esc(detail.trailer.key)}?autoplay=1&rel=0" title="Tráiler de ${esc(detail.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
   });
 
+  bindRails(app);
   const player = createPlayer(detail, signal);
   if (isTv) {
     const season = Math.max(0, Number(params.get("temporada")) || detail.seasons[0]?.seasonNumber || 1);
@@ -576,11 +817,30 @@ function createPlayer(detail, signal) {
   let hlsInstance = null;
 
   zone.innerHTML = `
+    <div class="player-toolbar">
+      <button class="btn btn-ghost" type="button" id="theater-toggle" aria-pressed="false">${icon("monitor-play")}<span>Modo teatro</span></button>
+      <button class="btn btn-ghost" type="button" id="next-episode" hidden>${icon("chevron-right")}<span>Siguiente episodio</span></button>
+    </div>
     <div class="player-shell" id="player-shell"></div>
     <div class="source-panel" id="source-panel" aria-live="polite"></div>
     <p class="player-note">Si un servidor no carga, prueba con otro idioma o servidor. PelisVidHD no aloja los videos: reproduce los enlaces que administras en Supabase.</p>`;
   const shell = zone.querySelector("#player-shell");
   const panel = zone.querySelector("#source-panel");
+  const theaterBtn = zone.querySelector("#theater-toggle");
+  const nextBtn = zone.querySelector("#next-episode");
+  let nextEpisode = null;
+  theaterBtn.addEventListener("click", () => {
+    const active = document.body.classList.toggle("theater-mode");
+    theaterBtn.classList.toggle("saved", active);
+    theaterBtn.setAttribute("aria-pressed", String(active));
+    theaterBtn.querySelector("span").textContent = active ? "Salir del teatro" : "Modo teatro";
+    document.getElementById("reproductor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  nextBtn.addEventListener("click", async () => {
+    if (!nextEpisode) return;
+    await api.setEpisode(nextEpisode.season, nextEpisode.episode);
+    toast(`Temporada ${nextEpisode.season} · Episodio ${nextEpisode.episode}`);
+  });
 
   function facade() {
     playToken++;
@@ -632,6 +892,36 @@ function createPlayer(detail, signal) {
       showPlayerSpinner();
       const video = shell.querySelector("video");
       const done = () => hidePlayerSpinner(token);
+      let lastProgressSave = 0;
+      video.addEventListener("loadedmetadata", () => {
+        const saved = getContinue().find((i) => i.type === detail.type && i.id === detail.id
+          && (detail.type !== "tv" || (i.season === season && i.episode === episode)));
+        if (saved?.progressSeconds > 10 && saved.progressPct < 95
+          && saved.progressSeconds < video.duration - 15) {
+          video.currentTime = saved.progressSeconds;
+          toast("Continuando donde ibas");
+        }
+      }, { once: true });
+      video.addEventListener("timeupdate", () => {
+        if (!video.duration || Date.now() - lastProgressSave < 5000) return;
+        lastProgressSave = Date.now();
+        saveContinue(detail, detail.type === "tv" ? season : null, detail.type === "tv" ? episode : null, {
+          pct: (video.currentTime / video.duration) * 100,
+          seconds: video.currentTime,
+          duration: video.duration,
+        });
+      });
+      video.addEventListener("ended", () => {
+        saveContinue(detail, detail.type === "tv" ? season : null, detail.type === "tv" ? episode : null, {
+          pct: 100, seconds: video.duration || null, duration: video.duration || null,
+        });
+        if (nextEpisode) {
+          toast("Episodio terminado", {
+            actionLabel: "Siguiente episodio",
+            onAction: () => api.setEpisode(nextEpisode.season, nextEpisode.episode),
+          });
+        }
+      });
       video.addEventListener("canplay", done, { once: true });
       video.addEventListener("playing", done, { once: true });
       video.addEventListener("error", done, { once: true });
@@ -713,6 +1003,7 @@ function createPlayer(detail, signal) {
       </div>`;
     panel.querySelectorAll("[data-language]").forEach((btn) => btn.addEventListener("click", () => {
       selectedLanguage = btn.dataset.language;
+      savePlaybackPrefs({ languageCode: selectedLanguage });
       if (selected?.languageCode !== selectedLanguage) {
         selected = sources.find((s) => s.languageCode === selectedLanguage) || selected;
         facade();
@@ -722,6 +1013,7 @@ function createPlayer(detail, signal) {
     panel.querySelectorAll("[data-source]").forEach((btn) => btn.addEventListener("click", () => {
       selected = sources.find((s) => String(s.id) === btn.dataset.source);
       selectedLanguage = selected?.languageCode || selectedLanguage;
+      if (selected) savePlaybackPrefs({ languageCode: selectedLanguage, serverName: selected.server });
       play();
     }));
   }
@@ -733,7 +1025,11 @@ function createPlayer(detail, signal) {
     try {
       const data = await getSources({ type: detail.type, id: detail.id, season, episode }, { signal });
       sources = data.sources;
-      selected = sources[0] || null;
+      const prefs = getPlaybackPrefs();
+      selected = sources.find((s) => s.languageCode === prefs.languageCode && s.server === prefs.serverName)
+        || sources.find((s) => s.languageCode === prefs.languageCode)
+        || sources.find((s) => s.server === prefs.serverName)
+        || sources[0] || null;
       selectedLanguage = selected?.languageCode || null;
     } catch (error) {
       if (error.name === "AbortError") return;
@@ -749,8 +1045,13 @@ function createPlayer(detail, signal) {
     facade();
   }
 
-  return {
+  const api = {
     loadSources,
+    setNext(next) {
+      nextEpisode = next;
+      nextBtn.hidden = !next;
+      if (next) nextBtn.querySelector("span").textContent = `Siguiente: T${next.season} E${next.episode}`;
+    },
     async setEpisode(nextSeason, nextEpisode, { scroll = true } = {}) {
       season = nextSeason;
       episode = nextEpisode;
@@ -759,11 +1060,13 @@ function createPlayer(detail, signal) {
       query.set("episodio", String(episode));
       history.replaceState(null, "", `${location.pathname}?${query}${location.hash}`);
       await loadSources();
+      window.dispatchEvent(new CustomEvent("pelisvidhd:episode", { detail: { season, episode } }));
       if (scroll) document.getElementById("reproductor")?.scrollIntoView({ behavior: "smooth", block: "start" });
     },
     get season() { return season; },
     get episode() { return episode; },
   };
+  return api;
 }
 
 let hlsLoading = null;
@@ -830,6 +1133,15 @@ async function renderSeasons(detail, player, signal) {
             </span>
           </button>`).join("")}
       </div>`;
+      const currentIndex = season.episodes.findIndex((e) => e.episodeNumber === player.episode);
+      if (seasonNumber === player.season) {
+        if (currentIndex >= 0 && currentIndex < season.episodes.length - 1) {
+          player.setNext({ season: seasonNumber, episode: season.episodes[currentIndex + 1].episodeNumber });
+        } else {
+          const nextSeason = detail.seasons.find((s) => s.seasonNumber > seasonNumber && s.episodeCount > 0);
+          player.setNext(nextSeason ? { season: nextSeason.seasonNumber, episode: 1 } : null);
+        }
+      }
       episodesZone.querySelectorAll("[data-episode]").forEach((btn) => btn.addEventListener("click", async () => {
         episodesZone.querySelectorAll(".episode").forEach((el) => el.classList.remove("active"));
         btn.classList.add("active");
@@ -843,6 +1155,19 @@ async function renderSeasons(detail, player, signal) {
   }
 
   zone.querySelectorAll("[data-season]").forEach((btn) => btn.addEventListener("click", () => loadSeason(Number(btn.dataset.season))));
+  window.addEventListener("pelisvidhd:episode", (event) => {
+    if (!document.getElementById("seasons-zone")) return;
+    if (event.detail.season !== player.season) return;
+    const activeSeasonBtn = zone.querySelector("[data-season].active");
+    if (Number(activeSeasonBtn?.dataset.season) !== event.detail.season) {
+      loadSeason(event.detail.season);
+    } else {
+      zone.querySelectorAll("[data-episode]").forEach((btn) => {
+        btn.classList.toggle("active", Number(btn.dataset.episode) === event.detail.episode);
+      });
+      loadSeason(event.detail.season);
+    }
+  });
   await loadSeason(player.season);
 }
 
@@ -857,11 +1182,12 @@ function viewMyList() {
       <h1>Mi lista</h1>
       <p>Se guarda en este navegador, sin cuentas. Tus títulos y tu progreso quedan aquí aunque cierres la pestaña.</p>
     </div>
-    ${continueItems.length ? railSection({ title: "Seguir viendo", iconName: "history", items: continueItems, progress: true }) : ""}
+    ${continueItems.length ? railSection({ title: "Seguir viendo", iconName: "history", items: continueItems, progress: true, wide: true }) : ""}
     ${favorites.length
       ? `<div class="grid" style="margin-top:18px">${favorites.map((t) => card(t)).join("")}</div>`
       : `<div class="empty">${icon("bookmark")}<h2>Tu lista está vacía</h2><p>Entra a cualquier película o serie y pulsa “Mi lista” para guardarla aquí.</p><a class="btn btn-primary" href="/peliculas">${icon("film")} Explorar películas</a></div>`}
   </div>`;
+  bindRails(app);
 }
 
 function viewNotFound() {
@@ -881,7 +1207,11 @@ function viewNotFound() {
 function navigate(path) {
   if (path === `${location.pathname}${location.search}`) return;
   history.pushState(null, "", path);
-  router();
+  if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    document.startViewTransition(async () => { await router(); });
+  } else {
+    router();
+  }
 }
 
 async function router(force = false) {
@@ -889,7 +1219,9 @@ async function router(force = false) {
   routeController = new AbortController();
   const { signal } = routeController;
   clearInterval(heroTimer);
+  document.body.classList.remove("theater-mode", "filters-open-body");
   hideSuggestions();
+  closeSpotlight();
   closeMenu();
   closeMobileSearch();
   updateNav();
@@ -909,7 +1241,53 @@ async function router(force = false) {
 }
 
 document.addEventListener("click", (event) => {
+  const favBtn = event.target.closest("[data-card-fav]");
+  if (favBtn) {
+    event.preventDefault();
+    const title = cardTitles.get(favBtn.dataset.cardFav);
+    if (!title) return;
+    const nowSaved = toggleFavorite(title);
+    syncFavoriteButtons(title);
+    toast(nowSaved ? "Añadido a tu lista" : "Quitado de tu lista", {
+      actionLabel: "Deshacer",
+      onAction: () => { toggleFavorite(title); syncFavoriteButtons(title); },
+    });
+    return;
+  }
+  const removeBtn = event.target.closest("[data-continue-remove]");
+  if (removeBtn) {
+    event.preventDefault();
+    const [type, idText] = removeBtn.dataset.continueRemove.split(":");
+    const id = Number(idText);
+    const previous = getContinue().find((i) => i.type === type && i.id === id);
+    const cardEl = removeBtn.closest(".continue-card");
+    const parent = cardEl?.parentElement;
+    const nextSibling = cardEl?.nextSibling;
+    const section = cardEl?.closest(".row-section");
+    removeContinue(type, id);
+    cardEl?.remove();
+    if (section && !section.querySelector(".continue-card")) section.hidden = true;
+    toast("Quitado de Seguir viendo", {
+      actionLabel: "Deshacer",
+      onAction: () => {
+        if (previous) {
+          const items = getContinue().filter((i) => !(i.type === type && i.id === id));
+          items.unshift(previous);
+          store.write("pelisvidhd:continue", items.slice(0, 30));
+        }
+        if (section) section.hidden = false;
+        if (cardEl && parent) parent.insertBefore(cardEl, nextSibling);
+        bindRails(app);
+      },
+    });
+    return;
+  }
   const link = event.target.closest("a[href]");
+  const poster = link?.querySelector(".card-poster");
+  if (poster && /\/(pelicula|serie)\//.test(link.getAttribute("href") || "")) {
+    document.querySelectorAll(".card-poster").forEach((el) => { el.style.viewTransitionName = ""; });
+    poster.style.viewTransitionName = "poster";
+  }
   if (!link) return;
   const url = new URL(link.href, location.href);
   if (url.origin !== location.origin) return;
@@ -925,67 +1303,154 @@ document.addEventListener("click", (event) => {
 });
 window.addEventListener("popstate", () => router());
 
-/* ---------------- Buscador superior ---------------- */
-let suggestionTimer = null;
-let suggestionController = null;
+/* ---------------- Buscador Spotlight ---------------- */
+let spotlightTimer = null;
+let spotlightController = null;
+let spotlightDiscover = null;
+let lastFocusedBeforeSpotlight = null;
 
 function hideSuggestions() {
   suggestionsBox.hidden = true;
   suggestionsBox.innerHTML = "";
 }
 
-searchInput.addEventListener("input", () => {
-  const query = searchInput.value.trim();
-  searchClear.hidden = !query;
-  clearTimeout(suggestionTimer);
-  if (query.length < 2) { hideSuggestions(); return; }
-  suggestionTimer = setTimeout(async () => {
-    suggestionController?.abort();
-    suggestionController = new AbortController();
-    try {
-      const data = await searchTitles({ q: query, type: "all", page: 1 }, { signal: suggestionController.signal });
-      if (searchInput.value.trim() !== query) return;
-      const items = data.results.slice(0, 7);
-      suggestionsBox.innerHTML = items.length
-        ? items.map((t) => `
-          <a class="suggestion" role="option" href="${esc(t.url)}">
-            ${t.posterSmall ? `<img src="${esc(t.posterSmall)}" alt="" loading="lazy" decoding="async">` : `<span class="poster-fallback">${icon("film")}</span>`}
-            <span><strong>${esc(t.title)}</strong><span>${typeLabel(t.type)}${t.year ? ` · ${t.year}` : ""}${t.rating ? ` · ★ ${t.rating.toFixed(1)}` : ""}</span></span>
-          </a>`).join("") +
-          `<a class="suggestion" href="/buscar?q=${encodeURIComponent(query)}"><span><strong>Ver todos los resultados</strong><span>${data.totalResults.toLocaleString("es-ES")} títulos</span></span></a>`
-        : `<div class="suggestion-empty">Sin resultados para “${esc(query)}”</div>`;
-      suggestionsBox.hidden = false;
-    } catch (error) {
-      if (error.name !== "AbortError") hideSuggestions();
+function spotlightCard(t) {
+  rememberCardTitle(t);
+  return `
+    <a class="spotlight-result" href="${esc(t.url)}">
+      <span class="spotlight-media">
+        ${t.backdropSmall || t.backdrop
+          ? `<img src="${esc(t.backdropSmall || t.backdrop)}" alt="" loading="lazy" decoding="async">`
+          : posterImg(t)}
+        <span class="spotlight-play">${icon("play")}</span>
+      </span>
+      <span class="spotlight-info">
+        <strong>${esc(t.title)}</strong>
+        <small>${typeLabel(t.type)}${t.year ? ` · ${t.year}` : ""}${t.rating ? ` · ★ ${t.rating.toFixed(1)}` : ""}</small>
+      </span>
+    </a>`;
+}
+
+async function renderSpotlightHome() {
+  const historyItems = getSearchHistory();
+  spotlightResults.innerHTML = `
+    ${historyItems.length ? `
+      <div class="spotlight-block">
+        <div class="spotlight-block-head"><strong>Búsquedas recientes</strong>
+          <button type="button" id="spotlight-clear-history">Borrar</button></div>
+        <div class="spotlight-chips">
+          ${historyItems.map((q) => `<button type="button" data-spotlight-query="${esc(q)}">${icon("history")}${esc(q)}</button>`).join("")}
+        </div>
+      </div>` : ""}
+    <div class="spotlight-block">
+      <div class="spotlight-block-head"><strong>Para descubrir</strong></div>
+      <div class="spotlight-grid" id="spotlight-discover"><p class="spotlight-empty">Cargando catálogo…</p></div>
+    </div>`;
+  spotlightResults.querySelector("#spotlight-clear-history")?.addEventListener("click", () => {
+    store.write("pelisvidhd:search-history", []);
+    renderSpotlightHome();
+  });
+  spotlightResults.querySelectorAll("[data-spotlight-query]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      spotlightInput.value = btn.dataset.spotlightQuery;
+      runSpotlightSearch();
+    });
+  });
+  try {
+    if (!spotlightDiscover) {
+      const home = await getHome();
+      spotlightDiscover = (home.trending.length ? home.trending : home.available).slice(0, 6);
     }
-  }, 280);
-});
-searchInput.addEventListener("focus", () => {
-  if (suggestionsBox.innerHTML) suggestionsBox.hidden = false;
-});
-document.addEventListener("click", (event) => {
-  if (!searchForm.contains(event.target)) hideSuggestions();
-});
-searchInput.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") {
-    hideSuggestions();
-    closeMobileSearch();
+    const box = document.getElementById("spotlight-discover");
+    if (box && !spotlightInput.value.trim()) {
+      box.innerHTML = spotlightDiscover.length
+        ? spotlightDiscover.map(spotlightCard).join("")
+        : `<p class="spotlight-empty">Todavía no hay títulos en el catálogo.</p>`;
+    }
+  } catch {
+    const box = document.getElementById("spotlight-discover");
+    if (box) box.innerHTML = `<p class="spotlight-empty">No se pudo cargar el catálogo.</p>`;
   }
-});
+}
+
+async function runSpotlightSearch() {
+  const query = spotlightInput.value.trim();
+  if (query.length < 2) {
+    renderSpotlightHome();
+    return;
+  }
+  spotlightResults.innerHTML = `<p class="spotlight-empty"><span class="spinner spinner-small"></span> Buscando “${esc(query)}”…</p>`;
+  spotlightController?.abort();
+  spotlightController = new AbortController();
+  try {
+    const data = await searchTitles(
+      { q: query, type: "all", page: 1 },
+      { signal: spotlightController.signal },
+    );
+    if (spotlightInput.value.trim() !== query) return;
+    const items = data.results.slice(0, 8);
+    spotlightResults.innerHTML = items.length ? `
+      <div class="spotlight-grid">${items.map(spotlightCard).join("")}</div>
+      <a class="spotlight-all" href="/buscar?q=${encodeURIComponent(query)}">
+        Ver todos los resultados <span>${data.totalResults.toLocaleString("es-ES")}</span>
+      </a>` : `<p class="spotlight-empty">Sin resultados para “${esc(query)}” en el catálogo disponible.</p>`;
+  } catch (error) {
+    if (error.name !== "AbortError") {
+      spotlightResults.innerHTML = `<p class="spotlight-empty">No se pudo buscar. Probá de nuevo.</p>`;
+    }
+  }
+}
+
+function openSpotlight(initial = "") {
+  lastFocusedBeforeSpotlight = document.activeElement;
+  closeMenu();
+  spotlight.hidden = false;
+  document.body.classList.add("spotlight-open");
+  requestAnimationFrame(() => spotlight.classList.add("show"));
+  spotlightInput.value = initial || searchInput.value || "";
+  if (spotlightInput.value.trim().length >= 2) runSpotlightSearch();
+  else renderSpotlightHome();
+  setTimeout(() => spotlightInput.focus({ preventScroll: true }), 40);
+}
+
+function closeSpotlight() {
+  if (!spotlight || spotlight.hidden) return;
+  spotlight.classList.remove("show");
+  document.body.classList.remove("spotlight-open");
+  setTimeout(() => { spotlight.hidden = true; }, 220);
+  lastFocusedBeforeSpotlight?.focus?.({ preventScroll: true });
+}
+
+searchInput.addEventListener("focus", () => openSpotlight(searchInput.value));
+searchInput.addEventListener("click", () => openSpotlight(searchInput.value));
 searchClear.addEventListener("click", () => {
   searchInput.value = "";
   searchClear.hidden = true;
-  hideSuggestions();
-  searchInput.focus();
 });
 searchForm.addEventListener("submit", (event) => {
   event.preventDefault();
-  const query = searchInput.value.trim();
-  hideSuggestions();
-  closeMobileSearch();
+  openSpotlight(searchInput.value);
+});
+spotlightInput.addEventListener("input", () => {
+  clearTimeout(spotlightTimer);
+  spotlightTimer = setTimeout(runSpotlightSearch, 240);
+});
+document.getElementById("spotlight-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const query = spotlightInput.value.trim();
+  if (query) saveSearchHistory(query);
+  closeSpotlight();
   navigate(query ? `/buscar?q=${encodeURIComponent(query)}` : "/buscar");
 });
-
+document.getElementById("spotlight-close").addEventListener("click", closeSpotlight);
+document.getElementById("spotlight-backdrop").addEventListener("click", closeSpotlight);
+spotlightResults.addEventListener("click", (event) => {
+  if (event.target.closest("a[href]")) {
+    const query = spotlightInput.value.trim();
+    if (query) saveSearchHistory(query);
+    closeSpotlight();
+  }
+});
 
 /* ---------------- Menú lateral y buscador móvil ---------------- */
 function openMenu() {
@@ -1019,17 +1484,7 @@ function closeMobileSearch() {
 }
 
 function toggleMobileSearch() {
-  const opening = !document.body.classList.contains("search-open");
-  if (!opening) {
-    closeMobileSearch();
-    return;
-  }
-  closeMenu();
-  document.body.classList.add("search-open");
-  mobileSearchBtn.setAttribute("aria-expanded", "true");
-  mobileSearchBtn.setAttribute("aria-label", "Cerrar buscador");
-  mobileSearchBtn.innerHTML = icon("close");
-  requestAnimationFrame(() => searchInput.focus({ preventScroll: true }));
+  openSpotlight();
 }
 
 menuOpenBtn.addEventListener("click", openMenu);
@@ -1037,9 +1492,23 @@ menuCloseBtn.addEventListener("click", () => closeMenu({ restoreFocus: true }));
 drawerBackdrop.addEventListener("click", () => closeMenu({ restoreFocus: true }));
 mobileSearchBtn.addEventListener("click", toggleMobileSearch);
 document.addEventListener("keydown", (event) => {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")
+    || document.activeElement?.isContentEditable;
+  if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    event.preventDefault();
+    openSpotlight();
+    return;
+  }
   if (event.key !== "Escape") return;
-  if (sideMenu.classList.contains("open")) closeMenu({ restoreFocus: true });
-  else closeMobileSearch();
+  if (!spotlight.hidden) closeSpotlight();
+  else if (sideMenu.classList.contains("open")) closeMenu({ restoreFocus: true });
+  else {
+    document.querySelector(".filters.open")?.classList.remove("open");
+    const backdrop = document.getElementById("filters-backdrop");
+    if (backdrop) backdrop.hidden = true;
+    document.body.classList.remove("filters-open-body");
+    closeMobileSearch();
+  }
 });
 window.addEventListener("resize", () => {
   if (window.innerWidth > 760) closeMobileSearch();
@@ -1048,8 +1517,61 @@ window.addEventListener("resize", () => {
 /* ---------------- Arranque ---------------- */
 document.querySelectorAll("[data-icon]").forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
 searchClear.innerHTML = icon("close");
+function applyDensity(value) {
+  const density = value === "comfortable" ? "comfortable" : "compact";
+  document.documentElement.dataset.density = density;
+  store.write("pelisvidhd:density", density);
+  document.querySelectorAll("[data-density]").forEach((btn) => {
+    const active = btn.dataset.density === density;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+}
+applyDensity(store.read("pelisvidhd:density", "compact"));
+document.querySelectorAll("[data-density]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    applyDensity(btn.dataset.density);
+    toast(btn.dataset.density === "comfortable" ? "Densidad cómoda" : "Densidad compacta");
+    requestAnimationFrame(() => bindRails(app));
+  });
+});
+
+let installPrompt = null;
+const installBtn = document.getElementById("install-app");
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  installPrompt = event;
+  installBtn.hidden = false;
+});
+installBtn?.addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice.catch(() => null);
+  installPrompt = null;
+  installBtn.hidden = true;
+});
+window.addEventListener("appinstalled", () => {
+  installBtn.hidden = true;
+  toast("PelisVidHD instalada");
+});
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
+let scrollTicking = false;
 window.addEventListener("scroll", () => {
   topbar.classList.toggle("scrolled", window.scrollY > 24);
+  if (scrollTicking) return;
+  scrollTicking = true;
+  requestAnimationFrame(() => {
+    scrollTicking = false;
+    const backdrop = document.querySelector(".detail-backdrop img");
+    if (backdrop && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      backdrop.style.transform = `translateY(${Math.min(window.scrollY * .16, 90)}px) scale(1.06)`;
+    }
+  });
 }, { passive: true });
 if (location.pathname === "/buscar") {
   searchInput.value = new URLSearchParams(location.search).get("q") || "";

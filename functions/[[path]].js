@@ -167,10 +167,14 @@ async function api(request, env, url) {
     const type = validType(url.searchParams.get("type") || "movie");
     const genres = new Map();
     for (const title of await availableCatalog(env, type)) {
-      for (const genre of title.genres || []) genres.set(genre.id, genre.name);
+      for (const genre of title.genres || []) {
+        const current = genres.get(genre.id) || { id: genre.id, name: genre.name, count: 0 };
+        current.count += 1;
+        genres.set(genre.id, current);
+      }
     }
     return json({
-      genres: [...genres].map(([id, name]) => ({ id, name }))
+      genres: [...genres.values()]
         .sort((a, b) => a.name.localeCompare(b.name, "es")),
     }, { cache: "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400" });
   }

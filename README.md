@@ -170,3 +170,11 @@ web y su ficha devuelve 404.
   título desde TMDB Images en reemplazo del título de texto, con preferencia
   español → inglés → sin idioma → cualquier otro idioma.
 - Atribución TMDB incluida en el menú lateral y en el pie, como pide su licencia.
+
+- Experiencia premium v8 (sin modo ambiente): hero con movimiento y progreso,
+  tarjetas con acción rápida, filas con flechas/arrastre, header adaptativo,
+  transición póster→ficha, buscador Spotlight con historial y descubrimiento,
+  filtros móviles en bottom sheet con conteos, densidad compacta/cómoda,
+  ficha con parallax y reparto circular, modo teatro, memoria de
+  idioma/servidor, siguiente episodio, Seguir viendo ancho con progreso en
+  fuentes directas/HLS, toasts con Deshacer y PWA instalable con shell offline.
