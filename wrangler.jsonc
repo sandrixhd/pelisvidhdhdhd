@@ -1,0 +1,7 @@
+{
+  // PelisVidHD — Cloudflare Pages (versión HTML fragmentada)
+  // El sitio se sirve desde la raíz del repositorio.
+  "name": "pelisvidhd",
+  "compatibility_date": "2025-01-01",
+  "pages_build_output_dir": "."
+}
