@@ -681,23 +681,23 @@ function createPlayer(detail, signal) {
     const languageSources = sources.filter((s) => s.languageCode === selectedLanguage);
     panel.innerHTML = `
       <div class="source-picker">
-        <div class="source-column">
+        <div class="source-row">
           <h3>${icon("globe")} Idiomas</h3>
-          <div class="vertical-list" role="listbox" aria-label="Idiomas disponibles">
+          <div class="horizontal-list" role="listbox" aria-label="Idiomas disponibles">
             ${languages.map(([code, label]) => {
               const count = sources.filter((s) => s.languageCode === code).length;
               const active = code === selectedLanguage;
               return `
                 <button type="button" class="language-btn ${active ? "active" : ""}" data-language="${esc(code)}" role="option" aria-selected="${active}">
                   <span>${esc(label)}</span>
-                  <small>${count} servidor${count === 1 ? "" : "es"}</small>
+                  <small>(${count})</small>
                 </button>`;
             }).join("")}
           </div>
         </div>
-        <div class="source-column">
+        <div class="source-row">
           <h3>${icon("server")} Servidores</h3>
-          <div class="vertical-list" role="listbox" aria-label="Servidores disponibles">
+          <div class="horizontal-list" role="listbox" aria-label="Servidores disponibles">
             ${languageSources.map((s) => {
               const active = selected?.id === s.id;
               const loading = String(loadingSourceId) === String(s.id);
