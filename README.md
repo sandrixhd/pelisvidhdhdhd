@@ -165,7 +165,8 @@ web y su ficha devuelve 404.
   tipografía Sora local, barra superior flotante y redonda, menú lateral,
   buscador móvil reducido a un icono arriba a la derecha, barras superior
   e inferior con transparencia sin blur, iconos equilibrados, animaciones
-  ligeras y catálogo alineado a la izquierda. Solo el carrusel principal va centrado y usa el logo del
+  ligeras, escala compacta de botones/tipografía/tarjetas y catálogo
+  alineado a la izquierda. Solo el carrusel principal va centrado y usa el logo del
   título desde TMDB Images en reemplazo del título de texto, con preferencia
   español → inglés → sin idioma → cualquier otro idioma.
 - Atribución TMDB incluida en el menú lateral y en el pie, como pide su licencia.

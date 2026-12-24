@@ -570,6 +570,9 @@ function createPlayer(detail, signal) {
   let episode = 1;
   let sources = [];
   let selected = null;
+  let selectedLanguage = null;
+  let loadingSourceId = null;
+  let playToken = 0;
   let hlsInstance = null;
 
   zone.innerHTML = `
@@ -580,6 +583,8 @@ function createPlayer(detail, signal) {
   const panel = zone.querySelector("#source-panel");
 
   function facade() {
+    playToken++;
+    loadingSourceId = null;
     destroyHls();
     const label = detail.type === "tv"
       ? `${detail.title} · Temporada ${season}, episodio ${episode}`
@@ -593,24 +598,56 @@ function createPlayer(detail, signal) {
     shell.querySelector("#player-play").addEventListener("click", play);
   }
 
+  function showPlayerSpinner() {
+    shell.querySelector(".player-loading")?.remove();
+    shell.insertAdjacentHTML("beforeend", `
+      <div class="player-loading" role="status" aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Cargando servidor…</span>
+      </div>`);
+  }
+
+  function hidePlayerSpinner(token) {
+    if (token !== playToken || loadingSourceId === null) return;
+    loadingSourceId = null;
+    shell.querySelector(".player-loading")?.remove();
+    renderPanel();
+  }
+
   function destroyHls() {
     if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
   }
 
   async function play() {
     if (!selected) return;
+    const token = ++playToken;
+    loadingSourceId = selected.id;
+    renderPanel();
     saveContinue(detail, detail.type === "tv" ? season : null, detail.type === "tv" ? episode : null);
     const url = selected.url;
     const isHls = selected.sourceType === "hls" || /\.m3u8(\?|$)/i.test(url);
     const isDirect = selected.sourceType === "direct" || /\.(mp4|webm|mov)(\?|$)/i.test(url);
     if (isHls || isDirect) {
       shell.innerHTML = `<video controls autoplay playsinline ${detail.backdrop ? `poster="${esc(detail.backdrop)}"` : ""} aria-label="${esc(detail.title)}"></video>`;
+      showPlayerSpinner();
       const video = shell.querySelector("video");
+      const done = () => hidePlayerSpinner(token);
+      video.addEventListener("canplay", done, { once: true });
+      video.addEventListener("playing", done, { once: true });
+      video.addEventListener("error", done, { once: true });
+      setTimeout(done, 20000);
       if (isHls && !video.canPlayType("application/vnd.apple.mpegurl")) {
         try {
           await loadHlsJs();
+          if (token !== playToken) return;
           if (window.Hls?.isSupported()) {
             hlsInstance = new window.Hls();
+            hlsInstance.on(window.Hls.Events.MANIFEST_PARSED, () => {
+              video.play().catch(() => {});
+            });
+            hlsInstance.on(window.Hls.Events.ERROR, (_event, data) => {
+              if (data?.fatal) done();
+            });
             hlsInstance.loadSource(url);
             hlsInstance.attachMedia(video);
             return;
@@ -622,6 +659,10 @@ function createPlayer(detail, signal) {
       return;
     }
     shell.innerHTML = `<iframe src="${esc(url)}" title="Reproductor de ${esc(detail.title)} en ${esc(selected.server)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+    showPlayerSpinner();
+    const iframe = shell.querySelector("iframe");
+    iframe.addEventListener("load", () => hidePlayerSpinner(token), { once: true });
+    setTimeout(() => hidePlayerSpinner(token), 20000);
   }
 
   function renderPanel() {
@@ -634,34 +675,71 @@ function createPlayer(detail, signal) {
       return;
     }
     const languages = [...new Map(sources.map((s) => [s.languageCode, s.language])).entries()];
-    panel.innerHTML = languages.map(([code, label]) => `
-      <div class="source-group">
-        <h3>${icon("globe")} ${esc(label)}</h3>
-        <div class="source-buttons">
-          ${sources.filter((s) => s.languageCode === code).map((s) => `
-            <button type="button" class="server-btn ${selected?.id === s.id ? "active" : ""}" data-source="${esc(s.id)}" aria-pressed="${selected?.id === s.id}">
-              ${icon("server")} ${esc(s.server)}${s.quality ? `<small>${esc(s.quality)}</small>` : ""}
-            </button>`).join("")}
+    if (!languages.some(([code]) => code === selectedLanguage)) {
+      selectedLanguage = selected?.languageCode || languages[0][0];
+    }
+    const languageSources = sources.filter((s) => s.languageCode === selectedLanguage);
+    panel.innerHTML = `
+      <div class="source-picker">
+        <div class="source-column">
+          <h3>${icon("globe")} Idiomas</h3>
+          <div class="vertical-list" role="listbox" aria-label="Idiomas disponibles">
+            ${languages.map(([code, label]) => {
+              const count = sources.filter((s) => s.languageCode === code).length;
+              const active = code === selectedLanguage;
+              return `
+                <button type="button" class="language-btn ${active ? "active" : ""}" data-language="${esc(code)}" role="option" aria-selected="${active}">
+                  <span>${esc(label)}</span>
+                  <small>${count} servidor${count === 1 ? "" : "es"}</small>
+                </button>`;
+            }).join("")}
+          </div>
         </div>
-      </div>`).join("");
+        <div class="source-column">
+          <h3>${icon("server")} Servidores</h3>
+          <div class="vertical-list" role="listbox" aria-label="Servidores disponibles">
+            ${languageSources.map((s) => {
+              const active = selected?.id === s.id;
+              const loading = String(loadingSourceId) === String(s.id);
+              return `
+                <button type="button" class="server-btn ${active ? "active" : ""} ${loading ? "loading" : ""}" data-source="${esc(s.id)}" role="option" aria-selected="${active}" aria-busy="${loading}">
+                  ${loading ? `<span class="spinner spinner-small" aria-hidden="true"></span>` : icon("server")}
+                  <span class="server-name">${esc(s.server)}</span>
+                  ${s.quality ? `<small>${esc(s.quality)}</small>` : ""}
+                </button>`;
+            }).join("")}
+          </div>
+        </div>
+      </div>`;
+    panel.querySelectorAll("[data-language]").forEach((btn) => btn.addEventListener("click", () => {
+      selectedLanguage = btn.dataset.language;
+      if (selected?.languageCode !== selectedLanguage) {
+        selected = sources.find((s) => s.languageCode === selectedLanguage) || selected;
+        facade();
+      }
+      renderPanel();
+    }));
     panel.querySelectorAll("[data-source]").forEach((btn) => btn.addEventListener("click", () => {
       selected = sources.find((s) => String(s.id) === btn.dataset.source);
-      renderPanel();
+      selectedLanguage = selected?.languageCode || selectedLanguage;
       play();
     }));
   }
 
   async function loadSources() {
-    panel.innerHTML = `<p style="color:var(--muted);margin:0">Buscando servidores…</p>`;
+    loadingSourceId = null;
+    panel.innerHTML = `<p class="sources-loading"><span class="spinner spinner-small" aria-hidden="true"></span> Buscando servidores…</p>`;
     facade();
     try {
       const data = await getSources({ type: detail.type, id: detail.id, season, episode }, { signal });
       sources = data.sources;
       selected = sources[0] || null;
+      selectedLanguage = selected?.languageCode || null;
     } catch (error) {
       if (error.name === "AbortError") return;
       sources = [];
       selected = null;
+      selectedLanguage = null;
       panel.innerHTML = errorBox(error);
       bindRetry();
       facade();
