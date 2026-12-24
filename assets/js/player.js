@@ -246,7 +246,7 @@ function renderPanel() {
         ${languages.map(([code, label]) => {
           const count = sources.filter((s) => s.languageCode === code).length;
           return `<button type="button" class="source-pill ${code === selectedLanguage ? "active" : ""}" data-language="${esc(code)}">
-            ${esc(label)} <span class="opacity-60">(${count})</span></button>`;
+            ${esc(label)} <span class="tag-pill ${code === selectedLanguage ? "green" : "red"}">${count}</span></button>`;
         }).join("")}
       </div>
     </div>
@@ -258,7 +258,7 @@ function renderPanel() {
             ${String(loadingId) === String(s.id)
               ? `<span class="spinner" style="width:15px;height:15px;border-width:2px"></span>`
               : `<span class="server-dot"></span>${serverFavicon(s.url)}`}
-            ${esc(s.server)}${s.quality ? ` <span class="opacity-60">${esc(s.quality)}</span>` : ""}
+            ${esc(s.server)}${s.quality ? ` <span class="opacity-60">${esc(s.quality)}</span>` : ""} <span class="tag-pill ${selected?.id === s.id ? "green" : "red"}">${esc(s.language)}</span>
           </button>`).join("")}
       </div>
     </div>`;
