@@ -1232,3 +1232,18 @@ body.lights-off .player-card{position:relative;z-index:61}
   .recommended-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr))}
 }
 .player-card .source-panel{border:0;background:transparent;border-radius:0}
+
+/* ---------- Correcciones móviles v14 ---------- */
+.detail-poster-v13{align-self:start}
+.detail-poster-v13 img{
+  display:block;width:100%;height:auto!important;aspect-ratio:2/3;object-fit:cover;
+}
+.bottom-nav{
+  left:0;right:0;margin-inline:auto;transform:none;
+  width:min(430px,calc(100vw - 32px));max-width:calc(100vw - 32px);
+  box-sizing:border-box;
+}
+@media (max-width:680px){
+  .detail-info-v13{grid-template-columns:104px minmax(0,1fr)}
+  .detail-poster-v13{width:104px}
+}

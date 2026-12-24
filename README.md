@@ -171,6 +171,10 @@ web y su ficha devuelve 404.
   español → inglés → sin idioma → cualquier otro idioma.
 - Atribución TMDB incluida en el menú lateral y en el pie, como pide su licencia.
 
+- Correcciones móviles v14: el póster de la ficha ya no se estira en
+  celulares (altura automática con proporción 2/3), la barra inferior
+  flotante queda centrada dentro de la pantalla (la animación de entrada
+  pisaba el centrado) y el icono de menú pasa a la izquierda del logo.
 - Ficha v13 modelo captura: reproductor grande arriba en tarjeta negra con
   idiomas/servidores en píldoras (punto verde y favicon del servidor),
   aviso descartable de servidores externos/Brave/uBlock Origin y barra con
