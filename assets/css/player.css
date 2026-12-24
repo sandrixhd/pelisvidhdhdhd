@@ -305,9 +305,9 @@
   .player-card{
     background:rgba(5,6,9,.92);border:1px solid rgba(255,255,255,.08);border-radius:20px;
     overflow:hidden;box-shadow:0 28px 70px rgba(0,0,0,.55);
-    width:min(1760px,calc(100vw - 20px));position:relative;left:50%;transform:translateX(-50%);
+    width:min(1760px,calc(100vw - 20px));margin-left:calc(50% - min(880px,50vw - 10px));
   }
-  .player-card:fullscreen{border-radius:0;background:#000;width:100%;left:auto;transform:none}
+  .player-card:fullscreen{border-radius:0;background:#000;width:100%;margin-left:0}
   .player-shell{position:relative;aspect-ratio:16/9;background:#000}
   .player-shell iframe,.player-shell video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000}
   .player-facade{
