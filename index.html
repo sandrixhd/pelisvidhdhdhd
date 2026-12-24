@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23e50914'/%3E%3Cpath d='M18 17h10v30H18zm18 0h10v30H36z' fill='white'/%3E%3C/svg%3E">
+<title>PelisVidHD - Series y Películas en HD</title>
+
+<!--
+  PelisVidHD / TMDB
+  ------------------------------------------------------------
+  1) Pega tu TMDB API Read Access Token en TMDB_TOKEN.
+  2) Abre el archivo desde un servidor local (Live Server, etc.).
+  3) Iconos: Lucide (inline SVG, sin webfont). Fuente: Poppins (Google Fonts).
+  4) Estilos base: Tailwind CDN + utilidades custom mínimas.
+  ------------------------------------------------------------
+-->
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="assets/js/tailwind.config.js"></script>
+<script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/color-thief/2.4.0/color-thief.umd.js"></script>
+
+<link rel="stylesheet" href="assets/css/home.css">
+</head>
+
+<body class="text-[#f5f7fb] antialiased">
+
+<!-- ============ NAVBAR ============ -->
+<header id="navWrap" class="fixed top-3 left-3 right-3 z-50 sm:top-3.5 sm:left-3.5 sm:right-3.5">
+  <nav id="nav" class="max-w-[1500px] mx-auto h-[58px] px-3 sm:pl-[18px] flex items-center gap-3 sm:gap-[18px] rounded-[18px]">
+
+    <a class="shrink-0 flex items-center" href="index.html">
+      <img src="https://iili.io/CyGxUut.png" alt="PelisVidHD" class="h-[26px] w-auto">
+    </a>
+
+    <!-- Desktop menu -->
+    <div id="desktopNav" class="hidden md:flex gap-1 items-center p-1 rounded-2xl">
+      <a class="nav-link active-link flex items-center gap-[7px] text-[#e7e8ec] px-[15px] py-[9px] rounded-xl text-[13px] font-semibold whitespace-nowrap transition duration-200" href="index.html">
+        <span class="lci text-[15px]">
+          <svg class="lucide lucide-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        Inicio
+      </a>
+      <a class="nav-link flex items-center gap-[7px] text-[#b9bdc6] px-[15px] py-[9px] rounded-xl text-[13px] font-semibold whitespace-nowrap transition duration-200" href="#trendingSection">
+        <span class="lci text-[15px]">
+          <svg class="lucide lucide-flame" viewBox="0 0 24 24"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        Tendencias
+      </a>
+      <a class="nav-link flex items-center gap-[7px] text-[#b9bdc6] px-[15px] py-[9px] rounded-xl text-[13px] font-semibold whitespace-nowrap transition duration-200" href="#nowPlayingSection">
+        <span class="lci text-[15px]">
+          <svg class="lucide lucide-clapperboard" viewBox="0 0 24 24"><path d="m12.296 3.464 3.02 3.956" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m6.18 5.276 3.1 3.899" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        Películas
+      </a>
+      <a class="nav-link flex items-center gap-[7px] text-[#b9bdc6] px-[15px] py-[9px] rounded-xl text-[13px] font-semibold whitespace-nowrap transition duration-200" href="#seriesTopSection">
+        <span class="lci text-[15px]">
+          <svg class="lucide lucide-tv" viewBox="0 0 24 24"><path d="m17 2-5 5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect width="20" height="15" x="2" y="7" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        Series
+      </a>
+      <a class="nav-link flex items-center gap-[7px] text-[#b9bdc6] px-[15px] py-[9px] rounded-xl text-[13px] font-semibold whitespace-nowrap transition duration-200" href="#animeSection">
+        <span class="lci text-[15px]">
+          <svg class="lucide lucide-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 2v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4" cy="20" r="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        Anime
+      </a>
+      <a class="nav-link flex items-center gap-[7px] text-[#b9bdc6] px-[15px] py-[9px] rounded-xl text-[13px] font-semibold whitespace-nowrap transition duration-200" href="#providersSection">
+        <span class="lci text-[15px]">
+          <svg class="lucide lucide-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="8" x2="16" y1="21" y2="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" x2="12" y1="17" y2="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        Plataformas
+      </a>
+    </div>
+
+    <div class="flex-1"></div>
+
+    <!-- Search icon -->
+    <button id="miniSearchBtn" aria-label="Buscar" class="w-[42px] h-[42px] grid place-items-center rounded-full text-[#c9ccd3] hover:text-white hover:bg-white/[.06] transition duration-200">
+      <span class="lci text-[18px]">
+        <svg class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11" cy="11" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+    </button>
+
+    <!-- Notifications (sin fondo) -->
+    <button class="w-[38px] h-[38px] grid relative place-items-center rounded-full text-[#d7d9de] hover:bg-white/[.06] transition" aria-label="notifications">
+      <span class="lci text-[19px] sm:text-[20px]">
+        <svg class="lucide lucide-bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="absolute top-[2px] right-[2px] w-[8px] h-[8px] rounded-full bg-accent border-2 border-[#0b0d12]"></span>
+    </button>
+
+    <!-- Account -->
+    <div class="relative">
+      <button id="accountBtn" class="w-[38px] h-[38px] grid place-items-center rounded-full bg-[#292d34]/80 text-[#d7d9de] hover:bg-[#33383f] transition overflow-hidden" aria-label="cuenta">
+        <span id="accountIconDefault" class="lci text-[18px] sm:text-[19px]">
+          <svg class="lucide lucide-circle-user-round" viewBox="0 0 24 24"><path d="M17.925 20.056a6 6 0 0 0-11.851.001" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="11" r="4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <img id="accountAvatarImg" class="hidden w-full h-full object-cover" alt="Perfil">
+      </button>
+
+      <div id="accountMenu" class="closed absolute right-0 top-[48px] w-[220px] rounded-2xl bg-[#14171d]/98 backdrop-blur-xl border border-white/[.07] shadow-2xl overflow-hidden z-50">
+        <div id="accountMenuLoggedOut">
+          <button id="btnLogin" class="w-full flex items-center gap-3 px-4 py-3 text-left text-[13px] font-semibold text-[#e7e8ec] hover:bg-white/[.06] transition">
+            <span class="lci text-[16px]"><svg class="lucide lucide-log-in" viewBox="0 0 24 24"><path d="m10 17 5-5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 12H3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            Iniciar sesión
+          </button>
+          <button id="btnSignup" class="w-full flex items-center gap-3 px-4 py-3 text-left text-[13px] font-semibold text-[#e7e8ec] hover:bg-white/[.06] transition">
+            <span class="lci text-[16px]"><svg class="lucide lucide-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="19" x2="19" y1="8" y2="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="22" x2="16" y1="11" y2="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            Registrarse
+          </button>
+        </div>
+        <div id="accountMenuLoggedIn" class="hidden">
+          <div class="account-menu-header">
+            <div class="account-menu-avatar">
+              <div class="avatar-circle" id="accountMenuAvatarCircle">
+                <img id="accountMenuAvatarImg" class="hidden" alt="">
+                <span id="accountMenuInitial"></span>
+              </div>
+              <span class="status-dot"></span>
+            </div>
+            <div class="account-menu-info">
+              <div class="account-menu-name" id="accountMenuEmail"></div>
+              <div class="account-menu-status">Sesión activa</div>
+            </div>
+          </div>
+          <a href="#" id="btnMyList" class="flex items-center gap-3 px-4 py-3 text-left text-[13px] font-semibold text-[#e7e8ec] hover:bg-white/[.06] transition">
+            <span class="lci text-[16px]"><svg class="lucide lucide-heart" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            Mi Lista
+          </a>
+          <a href="#" id="btnHistory" class="flex items-center gap-3 px-4 py-3 text-left text-[13px] font-semibold text-[#e7e8ec] hover:bg-white/[.06] transition">
+            <span class="lci text-[16px]"><svg class="lucide lucide-rotate-ccw-clock" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 3v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 7v5l4 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            Historial
+          </a>
+          <a href="settings.html" class="flex items-center gap-3 px-4 py-3 text-left text-[13px] font-semibold text-[#e7e8ec] hover:bg-white/[.06] transition">
+            <span class="lci text-[16px]"><svg class="lucide lucide-settings" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" fill-rule="evenodd"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            Configuración
+          </a>
+          <div class="h-px bg-white/[.07]"></div>
+          <button id="btnLogout" class="w-full flex items-center gap-3 px-4 py-3 text-left text-[13px] font-semibold text-[#ff6b6b] hover:bg-white/[.06] transition">
+            <span class="lci text-[16px]"><svg class="lucide lucide-log-out" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 12H9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    </div>
+  </nav>
+</header>
+
+<!-- ============ MOBILE BOTTOM NAV (solo íconos) ============ -->
+<nav id="bottomNav" class="md:hidden fixed bottom-3 left-3 right-3 z-50">
+  <div class="max-w-[320px] mx-auto flex items-center justify-between px-2 py-2 rounded-[20px] bg-[#0b0d12]/70 backdrop-blur-xl shadow-[0_12px_35px_rgba(0,0,0,.35)]">
+    <a href="index.html" aria-label="Inicio" class="bottom-nav-link flex items-center justify-center flex-1 py-2.5 rounded-2xl text-accent transition" data-active="true">
+      <span class="lci text-[21px]"><svg class="lucide lucide-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    </a>
+    <a href="#nowPlayingSection" aria-label="Películas" class="bottom-nav-link flex items-center justify-center flex-1 py-2.5 rounded-2xl text-[#8b909c] transition">
+      <span class="lci text-[21px]"><svg class="lucide lucide-clapperboard" viewBox="0 0 24 24"><path d="m12.296 3.464 3.02 3.956" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m6.18 5.276 3.1 3.899" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    </a>
+    <a href="#seriesTopSection" aria-label="Series" class="bottom-nav-link flex items-center justify-center flex-1 py-2.5 rounded-2xl text-[#8b909c] transition">
+      <span class="lci text-[21px]"><svg class="lucide lucide-tv" viewBox="0 0 24 24"><path d="m17 2-5 5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect width="20" height="15" x="2" y="7" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    </a>
+    <a href="#popularSection" aria-label="Populares" class="bottom-nav-link flex items-center justify-center flex-1 py-2.5 rounded-2xl text-[#8b909c] transition">
+      <span class="lci text-[21px]"><svg class="lucide lucide-flame" viewBox="0 0 24 24"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    </a>
+    <a href="#animeSection" aria-label="Anime" class="bottom-nav-link flex items-center justify-center flex-1 py-2.5 rounded-2xl text-[#8b909c] transition">
+      <span class="lci text-[21px]"><svg class="lucide lucide-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 2v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4" cy="20" r="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    </a>
+  </div>
+</nav>
+
+<!-- ============ HERO ============ -->
+<section class="relative min-h-[560px] sm:min-h-[680px] flex items-end overflow-hidden pt-[120px] px-5 sm:px-[5vw] pb-16 sm:pb-[72px]">
+  <div id="heroBg" class="hero-bg"></div>
+
+  <img id="heroPoster" class="hidden md:block absolute z-[2] right-[7%] bottom-[70px] w-[165px] aspect-[2/3] object-cover rounded-[13px] shadow-[0_25px_70px_rgba(0,0,0,.65)] border border-white/10 opacity-90 animate-floatSlow" alt="" hidden>
+
+  <div class="relative z-[2] w-full max-w-[690px] mx-auto md:mx-0 flex flex-col items-center text-center md:items-start md:text-left animate-fadeUp">
+    <h1 id="heroTitle" class="text-[38px] sm:text-[70px] md:text-[95px] lg:text-[108px] leading-[.88] md:leading-[.82] tracking-[2px] sm:tracking-[4px] font-black uppercase max-w-[800px]">Cargando...</h1>
+    <img id="heroLogo" class="hidden max-w-[240px] sm:max-w-[360px] md:max-w-[420px] max-h-[90px] sm:max-h-[140px] md:max-h-[160px] w-auto object-contain object-center md:object-left drop-shadow-[0_8px_30px_rgba(0,0,0,.5)]" alt="">
+    <div class="flex items-center justify-center md:justify-start gap-[10px] my-4 text-[#aeb4bf] text-xs">
+      <span id="heroType" class="bg-[#22262e] px-[9px] py-1 rounded-[6px] text-[#ddd] font-extrabold">PELÍCULA</span>
+      <span id="heroRating" class="text-[#ffc82e] font-extrabold">★ —</span>
+      <span id="heroYear">—</span>
+    </div>
+    <p id="heroOverview" class="text-[#aeb3bd] leading-[1.55] text-[13px] max-w-[600px]">Cargando información desde TMDB...</p>
+
+    <div class="flex items-center gap-3 mt-5">
+      <button id="heroPlay" class="inline-flex items-center justify-center gap-2 px-[27px] py-[13px] rounded-full text-[13px] font-extrabold text-white bg-gradient-to-br from-accent2 to-accent shadow-[0_9px_30px_rgb(var(--accent-rgb)_/_0.24)] transition duration-200 hover:-translate-y-0.5 active:scale-95">
+        <span class="lci text-[14px]"><svg class="lucide lucide-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" fill="currentColor"/></svg></span>
+        Reproducir
+      </button>
+      <button id="heroDetails" aria-label="Detalles" title="Detalles" class="hero-icon-btn">
+        <span class="lci text-[19px]"><svg class="lucide lucide-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 16v-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      </button>
+      <button id="heroMyList" aria-label="Añadir a Mi Lista" title="Añadir a Mi Lista" class="hero-icon-btn">
+        <span class="lci text-[19px]" id="heroMyListIcon">
+          <svg class="lucide lucide-plus" viewBox="0 0 24 24"><path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 5v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+      </button>
+    </div>
+
+    <!-- Slider dots (hasta 5 títulos) -->
+    <div id="heroDots" class="flex items-center gap-2 mt-7"></div>
+  </div>
+</section>
+
+<main class="max-w-[1500px] mx-auto px-[18px] sm:px-7 pb-[110px] md:pb-[70px]">
+
+  <section class="mt-7 hidden" id="continueWatchingSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="text-[20px] font-extrabold flex items-center gap-2">
+        <span class="lci text-accent text-[19px]"><svg class="lucide lucide-rotate-ccw-clock" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 3v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 7v5l4 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        Seguir viendo
+      </div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-600" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="600" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="continueWatching" class="row-scroll"></div>
+  </section>
+
+  <section class="mt-7 hidden" id="becauseYouWatchedSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div id="becauseYouWatchedTitle" class="text-[20px] font-extrabold flex items-center gap-2">
+        <span class="lci text-accent text-[19px]"><svg class="lucide lucide-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 2v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4" cy="20" r="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        Porque viste algo
+      </div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-600" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="600" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="becauseYouWatched" class="row-scroll"></div>
+  </section>
+
+  <section class="mt-[46px] mb-[10px]" id="providersSection">
+    <div class="mb-[15px]">
+      <div class="text-[20px] font-extrabold flex items-center gap-2"><span class="lci text-accent text-[19px]"><svg class="lucide lucide-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="8" x2="16" y1="21" y2="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" x2="12" y1="17" y2="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Plataformas</div>
+      <div class="text-[#777f8b] text-xs mt-1">Elige un servicio para ver qué hay disponible</div>
+    </div>
+
+    <div id="providerChips" class="flex gap-[10px] overflow-x-auto pb-1 mb-4" style="scrollbar-width:none"></div>
+
+    <div class="flex justify-between items-center mb-[15px]">
+      <div id="providerRowTitle" class="text-[15px] font-bold text-[#c7ccd6]">Selecciona una plataforma arriba</div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-600" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="600" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="providerResults" class="row-scroll"></div>
+  </section>
+
+  <section class="mt-7" id="nowPlayingSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="text-[20px] font-extrabold flex items-center gap-2">
+        <span class="lci text-accent text-[19px]"><svg class="lucide lucide-clapperboard" viewBox="0 0 24 24"><path d="m12.296 3.464 3.02 3.956" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m6.18 5.276 3.1 3.899" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        En cartelera <span class="text-[#777f8b] text-xs ml-[3px] font-normal">Ver todo</span>
+      </div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-600" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="600" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="nowPlaying" class="row-scroll loading-row"></div>
+  </section>
+
+  <section class="mt-[42px]" id="topSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="flex items-center gap-[7px]">
+        <strong class="text-accent text-[42px] sm:text-[60px] leading-[.8] tracking-[-3px] sm:tracking-[-5px]">TOP</strong>
+        <div class="text-[13px] font-black leading-[1.05]">PELÍCULAS<br>DE HOY</div>
+      </div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-700" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="700" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="topMovies" class="top-row-scroll loading-row"></div>
+  </section>
+
+  <section class="mt-7" id="trendingSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="text-[20px] font-extrabold flex items-center gap-2"><span class="lci text-accent text-[19px]"><svg class="lucide lucide-flame" viewBox="0 0 24 24"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Tendencias <span class="text-[#777f8b] text-xs ml-[7px] font-normal">Hoy</span></div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-600" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="600" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="trending" class="row-scroll loading-row"></div>
+  </section>
+
+  <section class="mt-7" id="popularSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="text-[20px] font-extrabold flex items-center gap-2"><span class="lci text-accent text-[19px]"><svg class="lucide lucide-heart" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Recomendadas para ti</div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-600" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="600" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="popular" class="row-scroll loading-row"></div>
+  </section>
+
+  <section class="mt-7" id="actionSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="text-[20px] font-extrabold flex items-center gap-2"><span class="lci text-accent text-[19px]"><svg class="lucide lucide-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Películas de Acción</div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-600" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="600" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="actionMovies" class="row-scroll loading-row"></div>
+  </section>
+
+  <section class="mt-7" id="horrorSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="text-[20px] font-extrabold flex items-center gap-2"><span class="lci text-accent text-[19px]"><svg class="lucide lucide-ghost" viewBox="0 0 24 24"><path d="M15 10v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.528 20.472a1.6 1.6 0 0 1 2.277 0l1.057 1.056a1.6 1.6 0 0 0 2.276 0l1.057-1.056a1.6 1.6 0 0 1 2.277 0l1.114 1.114a1.4 1.4 0 0 0 2.414-1V10a8 8 0 0 0-16 0v10.586a1.4 1.4 0 0 0 2.414 1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 10v1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Películas de Terror</div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-600" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="600" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="horrorMovies" class="row-scroll loading-row"></div>
+  </section>
+
+  <section class="mt-7" id="dramaSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="text-[20px] font-extrabold flex items-center gap-2"><span class="lci text-accent text-[19px]"><svg class="lucide lucide-drama" viewBox="0 0 24 24"><path d="M10 11h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 6h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 6h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6.5 13.1h.01" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 5c0 9-4 12-6 12s-6-3-6-12q0-3 6-3c6 0 6 1 6 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17.4 9.9c-.8.8-2 .8-2.8 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.1 7.1C9 7.2 7.7 7.7 6 8.6c-3.5 2-4.7 3.9-3.7 5.6 4.5 7.8 9.5 8.4 11.2 7.4.9-.5 1.9-2.1 1.9-4.7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.1 16.5c.3-1.1 1.4-1.7 2.4-1.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Películas de Drama</div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-600" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="600" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="dramaMovies" class="row-scroll loading-row"></div>
+  </section>
+
+  <section class="mt-7" id="comedySection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="text-[20px] font-extrabold flex items-center gap-2"><span class="lci text-accent text-[19px]"><svg class="lucide lucide-face-grinning" viewBox="0 0 24 24"><path d="M15 10V9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.084 14.302a5.12 5.12 0 0 0 9.833 0 .24.24 0 0 0-.235-.302H7.32a.24.24 0 0 0-.235.302" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 10V9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Películas de Comedia</div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-600" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="600" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="comedyMovies" class="row-scroll loading-row"></div>
+  </section>
+
+  <section class="mt-[42px]" id="seriesTopSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="flex items-center gap-[7px]">
+        <strong class="text-accent text-[42px] sm:text-[60px] leading-[.8] tracking-[-3px] sm:tracking-[-5px]">TOP</strong>
+        <div class="text-[13px] font-black leading-[1.05]">SERIES<br>DE HOY</div>
+      </div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-700" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="700" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="topSeries" class="top-row-scroll loading-row"></div>
+  </section>
+
+  <section class="mt-7" id="seriesPopularSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="text-[20px] font-extrabold flex items-center gap-2"><span class="lci text-accent text-[19px]"><svg class="lucide lucide-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 2v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4" cy="20" r="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Series Mejor Valoradas</div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-600" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="600" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="seriesMejorValoradas" class="row-scroll loading-row"></div>
+  </section>
+
+  <section class="mt-7" id="dramaSeriesSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="text-[20px] font-extrabold flex items-center gap-2"><span class="lci text-accent text-[19px]"><svg class="lucide lucide-tv" viewBox="0 0 24 24"><path d="m17 2-5 5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect width="20" height="15" x="2" y="7" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Series de Drama</div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-600" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="600" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="seriesDrama" class="row-scroll loading-row"></div>
+  </section>
+
+  <section class="mt-7" id="kdramaSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="text-[20px] font-extrabold flex items-center gap-2"><span class="lci text-accent text-[19px]"><svg class="lucide lucide-languages" viewBox="0 0 24 24"><path d="m5 8 6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m4 14 6-6 2-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 5h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 2h1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m22 22-5-10-5 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 18h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>K-Dramas</div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-600" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="600" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="kdramas" class="row-scroll loading-row"></div>
+  </section>
+
+  <section class="mt-7" id="animeSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="text-[20px] font-extrabold flex items-center gap-2"><span class="lci text-accent text-[19px]"><svg class="lucide lucide-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 2v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4" cy="20" r="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Anime</div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-600" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="600" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="anime" class="row-scroll loading-row"></div>
+  </section>
+
+  <section class="mt-7" id="documentarySection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="text-[20px] font-extrabold flex items-center gap-2"><span class="lci text-accent text-[19px]"><svg class="lucide lucide-video" viewBox="0 0 24 24"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="2" y="6" width="14" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Documentales</div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-600" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="600" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="documentales" class="row-scroll loading-row"></div>
+  </section>
+
+  <section class="mt-7" id="animatedSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="text-[20px] font-extrabold flex items-center gap-2"><span class="lci text-accent text-[19px]"><svg class="lucide lucide-circle-play" viewBox="0 0 24 24"><path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Animación</div>
+      <div class="flex gap-[7px]">
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="-600" aria-label="Anterior">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+        <button class="arrow w-[30px] h-[30px] bg-[#15191f] border border-white/[.07] text-[#aeb4bf] rounded-full grid place-items-center hover:bg-[#1c2129] hover:text-white transition" data-scroll="600" aria-label="Siguiente">
+          <span class="lci text-[15px]"><svg class="lucide lucide-chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        </button>
+      </div>
+    </div>
+    <div id="animacion" class="row-scroll loading-row"></div>
+  </section>
+
+</main>
+
+<footer class="mt-11 border-t border-white/[.07] px-[18px] sm:px-7 py-6 text-[#626976] text-[11px] flex flex-col sm:flex-row justify-between gap-3 items-center">
+  <span>© 2026 PelisVidHD • Nosotros no almacenamos ningún contenido en nuestros servidores • Sus datos están protegidos</span>
+  <span class="flex items-center gap-3">
+    <a href="#" aria-label="Discord" class="hover:text-white transition">
+      <span class="lci text-[15px]"><svg role="img" viewBox="0 0 24 24" fill="currentColor"><title>Discord</title><path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg></span>
+    </a>
+    <a href="#" aria-label="YouTube" class="hover:text-white transition">
+      <span class="lci text-[15px]"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31 31 0 0 0 0 12a31 31 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31 31 0 0 0 24 12a31 31 0 0 0-.5-5.8ZM9.6 15.7V8.3l6.2 3.7-6.2 3.7Z"/></svg></span>
+    </a>
+    <a href="#" aria-label="X" class="hover:text-white transition">
+      <span class="lci text-[15px]"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M18.9 2H22l-6.8 7.8L23.2 22h-6.3l-4.9-6.4L6.4 22H3.3l7.2-8.2L2.8 2h6.4l4.4 5.8L18.9 2Zm-1.1 17.8h1.7L8.3 4H6.5l11.3 15.8Z"/></svg></span>
+    </a>
+    &nbsp;Con datos de <b class="text-[#9ca3af]">TMDB</b>
+  </span>
+</footer>
+
+<div class="fixed right-3 bottom-3 z-[60] px-[10px] py-2 rounded-lg bg-black/[.88] border border-white/[.07] text-[#7e8794] text-[9px] opacity-80 max-w-[220px] hidden sm:block">
+  Este producto usa la API de TMDB pero no está respaldado ni certificado por TMDB.
+</div>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/home.js"></script>
+</body>
+</html>

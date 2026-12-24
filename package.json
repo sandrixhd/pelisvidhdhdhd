@@ -1,16 +1,9 @@
 {
   "name": "pelisvidhd",
-  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "PelisVidHD — películas y series en Cloudflare Pages con TMDB y Supabase",
   "scripts": {
-    "dev": "wrangler pages dev public",
-    "deploy": "wrangler pages deploy public",
-    "test": "node tests/run.mjs",
-    "check": "node --check public/assets/js/app.js && node --check public/assets/js/api.js && node --check functions/[[path]].js"
-  },
-  "devDependencies": {
-    "wrangler": "^4.0.0"
+    "build": "node scripts/build-config.mjs",
+    "dev": "node scripts/build-config.mjs && npx serve ."
   }
 }

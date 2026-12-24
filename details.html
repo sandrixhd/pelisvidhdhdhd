@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23e50914'/%3E%3Cpath d='M18 17h10v30H18zm18 0h10v30H36z' fill='white'/%3E%3C/svg%3E">
+<title>PelisVidHD - Detalles</title>
+
+<!--
+  PelisVidHD / TMDB — Página de Detalles
+  ------------------------------------------------------------
+  1) Pega tu TMDB API Read Access Token en TMDB_TOKEN.
+  2) Abre el archivo desde un servidor local (Live Server, etc.).
+  3) Iconos: Lucide (inline SVG, sin webfont). Fuente: Poppins (Google Fonts).
+  4) Estilos base: Tailwind CDN + utilidades custom mínimas.
+  5) Mismo lenguaje visual que index.html (navbar, colores, tarjetas).
+  ------------------------------------------------------------
+-->
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="assets/js/tailwind.config.js"></script>
+
+<link rel="stylesheet" href="assets/css/details.css">
+</head>
+
+<body class="text-[#f5f7fb] antialiased">
+
+<div id="pageBackdrop" class="page-backdrop"></div>
+
+<!-- ============ NAVBAR ============ -->
+<header id="navWrap" class="fixed top-3 left-3 right-3 z-50 sm:top-3.5 sm:left-3.5 sm:right-3.5">
+  <nav id="nav" class="max-w-[1500px] mx-auto h-[58px] px-3 sm:pl-[18px] flex items-center gap-3 sm:gap-[18px] rounded-[18px]">
+
+    <a class="shrink-0 flex items-center" href="index.html">
+      <img src="https://iili.io/CyGxUut.png" alt="PelisVidHD" class="h-[26px] w-auto">
+    </a>
+
+    <!-- Desktop menu -->
+    <div id="desktopNav" class="hidden md:flex gap-1 items-center p-1 rounded-2xl">
+      <a class="nav-link flex items-center gap-[7px] text-[#b9bdc6] px-[15px] py-[9px] rounded-xl text-[13px] font-semibold whitespace-nowrap transition duration-200" href="index.html">
+        <span class="lci text-[15px]"><svg class="lucide lucide-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        Inicio
+      </a>
+      <a class="nav-link flex items-center gap-[7px] text-[#b9bdc6] px-[15px] py-[9px] rounded-xl text-[13px] font-semibold whitespace-nowrap transition duration-200" href="index.html#trendingSection">
+        <span class="lci text-[15px]"><svg class="lucide lucide-flame" viewBox="0 0 24 24"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        Tendencias
+      </a>
+      <a class="nav-link flex items-center gap-[7px] text-[#b9bdc6] px-[15px] py-[9px] rounded-xl text-[13px] font-semibold whitespace-nowrap transition duration-200" href="index.html#nowPlayingSection">
+        <span class="lci text-[15px]"><svg class="lucide lucide-clapperboard" viewBox="0 0 24 24"><path d="m12.296 3.464 3.02 3.956" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m6.18 5.276 3.1 3.899" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        Películas
+      </a>
+      <a class="nav-link flex items-center gap-[7px] text-[#b9bdc6] px-[15px] py-[9px] rounded-xl text-[13px] font-semibold whitespace-nowrap transition duration-200" href="index.html#seriesTopSection">
+        <span class="lci text-[15px]"><svg class="lucide lucide-tv" viewBox="0 0 24 24"><path d="m17 2-5 5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect width="20" height="15" x="2" y="7" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        Series
+      </a>
+      <a class="nav-link flex items-center gap-[7px] text-[#b9bdc6] px-[15px] py-[9px] rounded-xl text-[13px] font-semibold whitespace-nowrap transition duration-200" href="index.html#animeSection">
+        <span class="lci text-[15px]"><svg class="lucide lucide-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 2v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4" cy="20" r="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        Anime
+      </a>
+      <a class="nav-link flex items-center gap-[7px] text-[#b9bdc6] px-[15px] py-[9px] rounded-xl text-[13px] font-semibold whitespace-nowrap transition duration-200" href="index.html#providersSection">
+        <span class="lci text-[15px]"><svg class="lucide lucide-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="8" x2="16" y1="21" y2="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" x2="12" y1="17" y2="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        Plataformas
+      </a>
+    </div>
+
+    <div class="flex-1"></div>
+
+    <!-- Search icon -->
+    <button id="miniSearchBtn" aria-label="Buscar" class="w-[42px] h-[42px] grid place-items-center rounded-full text-[#c9ccd3] hover:text-white hover:bg-white/[.06] transition duration-200">
+      <span class="lci text-[18px]"><svg class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11" cy="11" r="8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    </button>
+
+    <!-- Notifications -->
+    <button class="w-[38px] h-[38px] grid relative place-items-center rounded-full text-[#d7d9de] hover:bg-white/[.06] transition" aria-label="notifications">
+      <span class="lci text-[19px] sm:text-[20px]"><svg class="lucide lucide-bell" viewBox="0 0 24 24"><path d="M10.268 21a2 2 0 0 0 3.464 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+      <span class="absolute top-[2px] right-[2px] w-[8px] h-[8px] rounded-full bg-accent border-2 border-[#0b0d12]"></span>
+    </button>
+
+    <!-- Account -->
+    <div class="relative">
+      <button id="accountBtn" class="w-[38px] h-[38px] grid place-items-center rounded-full bg-[#292d34]/80 text-[#d7d9de] hover:bg-[#33383f] transition overflow-hidden" aria-label="cuenta">
+        <span id="accountIconDefault" class="lci text-[18px] sm:text-[19px]">
+          <svg class="lucide lucide-circle-user-round" viewBox="0 0 24 24"><path d="M17.925 20.056a6 6 0 0 0-11.851.001" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="11" r="4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </span>
+        <img id="accountAvatarImg" class="hidden w-full h-full object-cover" alt="Perfil">
+      </button>
+
+      <div id="accountMenu" class="closed absolute right-0 top-[48px] w-[220px] rounded-2xl bg-[#14171d]/98 backdrop-blur-xl border border-white/[.07] shadow-2xl overflow-hidden z-50">
+        <div id="accountMenuLoggedOut">
+          <button id="btnLogin" class="w-full flex items-center gap-3 px-4 py-3 text-left text-[13px] font-semibold text-[#e7e8ec] hover:bg-white/[.06] transition">
+            <span class="lci text-[16px]"><svg class="lucide lucide-log-in" viewBox="0 0 24 24"><path d="m10 17 5-5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 12H3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            Iniciar sesión
+          </button>
+          <button id="btnSignup" class="w-full flex items-center gap-3 px-4 py-3 text-left text-[13px] font-semibold text-[#e7e8ec] hover:bg-white/[.06] transition">
+            <span class="lci text-[16px]"><svg class="lucide lucide-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9" cy="7" r="4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="19" x2="19" y1="8" y2="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="22" x2="16" y1="11" y2="11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            Registrarse
+          </button>
+        </div>
+        <div id="accountMenuLoggedIn" class="hidden">
+          <div class="account-menu-header">
+            <div class="account-menu-avatar">
+              <div class="avatar-circle" id="accountMenuAvatarCircle">
+                <img id="accountMenuAvatarImg" class="hidden" alt="">
+                <span id="accountMenuInitial"></span>
+              </div>
+              <span class="status-dot"></span>
+            </div>
+            <div class="account-menu-info">
+              <div class="account-menu-name" id="accountMenuEmail"></div>
+              <div class="account-menu-status">Sesión activa</div>
+            </div>
+          </div>
+          <a href="#" id="btnMyList" class="flex items-center gap-3 px-4 py-3 text-left text-[13px] font-semibold text-[#e7e8ec] hover:bg-white/[.06] transition">
+            <span class="lci text-[16px]"><svg class="lucide lucide-heart" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            Mi Lista
+          </a>
+          <a href="#" id="btnHistory" class="flex items-center gap-3 px-4 py-3 text-left text-[13px] font-semibold text-[#e7e8ec] hover:bg-white/[.06] transition">
+            <span class="lci text-[16px]"><svg class="lucide lucide-rotate-ccw-clock" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 3v5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 7v5l4 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            Historial
+          </a>
+          <a href="settings.html" class="flex items-center gap-3 px-4 py-3 text-left text-[13px] font-semibold text-[#e7e8ec] hover:bg-white/[.06] transition">
+            <span class="lci text-[16px]"><svg class="lucide lucide-settings" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" fill-rule="evenodd"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            Configuración
+          </a>
+          <div class="h-px bg-white/[.07]"></div>
+          <button id="btnLogout" class="w-full flex items-center gap-3 px-4 py-3 text-left text-[13px] font-semibold text-[#ff6b6b] hover:bg-white/[.06] transition">
+            <span class="lci text-[16px]"><svg class="lucide lucide-log-out" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 12H9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            Cerrar sesión
+          </button>
+        </div>
+      </div>
+    </div>
+  </nav>
+</header>
+
+<!-- ============ MOBILE BOTTOM NAV ============ -->
+<nav id="bottomNav" class="md:hidden fixed bottom-3 left-3 right-3 z-50">
+  <div class="max-w-[320px] mx-auto flex items-center justify-between px-2 py-2 rounded-[20px] bg-[#0b0d12]/70 backdrop-blur-xl shadow-[0_12px_35px_rgba(0,0,0,.35)]">
+    <a href="index.html" aria-label="Inicio" class="bottom-nav-link flex items-center justify-center flex-1 py-2.5 rounded-2xl text-[#8b909c] transition">
+      <span class="lci text-[21px]"><svg class="lucide lucide-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    </a>
+    <a href="index.html#nowPlayingSection" aria-label="Películas" class="bottom-nav-link flex items-center justify-center flex-1 py-2.5 rounded-2xl text-[#8b909c] transition">
+      <span class="lci text-[21px]"><svg class="lucide lucide-clapperboard" viewBox="0 0 24 24"><path d="m12.296 3.464 3.02 3.956" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="m6.18 5.276 3.1 3.899" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    </a>
+    <a href="index.html#seriesTopSection" aria-label="Series" class="bottom-nav-link flex items-center justify-center flex-1 py-2.5 rounded-2xl text-[#8b909c] transition">
+      <span class="lci text-[21px]"><svg class="lucide lucide-tv" viewBox="0 0 24 24"><path d="m17 2-5 5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect width="20" height="15" x="2" y="7" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    </a>
+    <a href="index.html#popularSection" aria-label="Populares" class="bottom-nav-link flex items-center justify-center flex-1 py-2.5 rounded-2xl text-[#8b909c] transition">
+      <span class="lci text-[21px]"><svg class="lucide lucide-flame" viewBox="0 0 24 24"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    </a>
+    <a href="index.html#animeSection" aria-label="Anime" class="bottom-nav-link flex items-center justify-center flex-1 py-2.5 rounded-2xl text-[#8b909c] transition">
+      <span class="lci text-[21px]"><svg class="lucide lucide-sparkles" viewBox="0 0 24 24"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 2v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 4h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4" cy="20" r="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    </a>
+  </div>
+</nav>
+
+<!-- ============ HERO / DETALLE ============ -->
+<section class="relative min-h-[560px] sm:min-h-[640px] flex items-end overflow-hidden pt-[130px] px-5 sm:px-[5vw] pb-10 sm:pb-14">
+  <div id="heroContent" class="relative z-[2] w-full max-w-[1400px] mx-auto grid grid-cols-1 md:grid-cols-[220px_1fr] gap-7 md:gap-9 items-end animate-fadeUp">
+    <div class="status col-span-full">Cargando información desde TMDB…</div>
+  </div>
+</section>
+
+<main class="max-w-[1400px] mx-auto px-[18px] sm:px-7 pb-[110px] md:pb-[70px]">
+
+  <!-- EPISODIOS (series) -->
+  <section class="glass-panel p-6 sm:p-7 mb-5 hidden" id="episodesSection">
+    <div class="flex justify-between items-center mb-[15px] flex-wrap gap-3">
+      <div class="section-title">
+        <span class="lci text-accent text-[19px]"><svg class="lucide lucide-tv" viewBox="0 0 24 24"><path d="m17 2-5 5-5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect width="20" height="15" x="2" y="7" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        Episodios
+      </div>
+      <select id="seasonSelect" class="season-select" aria-label="Seleccionar temporada"></select>
+    </div>
+    <div id="episodesList" class="episodes-list"></div>
+  </section>
+
+  <!-- INFO PRINCIPAL -->
+  <section class="glass-panel p-6 sm:p-7 mb-5">
+    <div class="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-8">
+      <div>
+        <div class="section-title mb-3">
+          <span class="lci text-accent text-[19px]"><svg class="lucide lucide-text-align-start" viewBox="0 0 24 24"><path d="M21 5H3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 12H3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 19H3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          Sinopsis
+        </div>
+        <p id="story" class="text-[#c7ccd6] leading-[1.8] text-[14px]"></p>
+
+        <div id="extraInfo" class="grid grid-cols-2 gap-3 mt-6"></div>
+      </div>
+      <div id="facts" class="grid gap-0 h-fit"></div>
+    </div>
+  </section>
+
+  <!-- REPARTO -->
+  <section class="mt-7" id="castSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="section-title">
+        <span class="lci text-accent text-[19px]"><svg class="lucide lucide-circle-user-round" viewBox="0 0 24 24"><path d="M17.925 20.056a6 6 0 0 0-11.851.001" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="11" r="4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        Reparto principal
+      </div>
+      <span class="text-[#777f8b] text-xs">TMDB</span>
+    </div>
+    <div id="cast" class="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-7 gap-4"></div>
+  </section>
+
+  <!-- DISPONIBLE EN -->
+  <section class="mt-7" id="providersSection2">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="section-title">
+        <span class="lci text-accent text-[19px]"><svg class="lucide lucide-monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="8" x2="16" y1="21" y2="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" x2="12" y1="17" y2="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        Disponible en
+      </div>
+      <span class="text-[#777f8b] text-xs">Según tu región</span>
+    </div>
+    <div id="providers" class="detail-box"></div>
+  </section>
+
+  <!-- TRAILER -->
+  <section class="mt-7" id="trailerSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="section-title">
+        <span class="lci text-accent text-[19px]"><svg class="lucide lucide-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        Trailer
+      </div>
+    </div>
+    <div id="trailer" class="trailer-frame"></div>
+  </section>
+
+  <!-- RECOMENDACIONES -->
+  <section class="mt-7 mb-6" id="recommendationsSection">
+    <div class="flex justify-between items-center mb-[15px]">
+      <div class="section-title">
+        <span class="lci text-accent text-[19px]"><svg class="lucide lucide-heart" viewBox="0 0 24 24"><path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        También te puede gustar
+      </div>
+    </div>
+    <div id="recommendations" class="row-scroll"></div>
+  </section>
+
+</main>
+
+<footer class="relative z-[2] border-t border-white/[.06] px-5 sm:px-[5vw] py-6 flex flex-col sm:flex-row justify-between items-center gap-3 text-[#727887] text-xs">
+  <span>© 2026 PelisVidHD</span>
+  <span>Powered by TMDB</span>
+</footer>
+
+<script src="assets/js/config.js"></script>
+<script src="assets/js/details.js"></script>
+</body>
+</html>
