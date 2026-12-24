@@ -141,7 +141,9 @@ web y su ficha devuelve 404.
 - Imágenes TMDB con `srcset`, `loading="lazy"` y dimensiones fijas (sin CLS);
   tráiler y reproductor con fachada (no cargan hasta el clic).
 - Respuestas de API cacheadas en el borde de Cloudflare
-  (`s-maxage` + `stale-while-revalidate`).
+  (`s-maxage` + `stale-while-revalidate`). El HTML, CSS y JS se revalidan en
+  cada visita y sus URLs van versionadas (`?v=`) para que un despliegue nunca
+  mezcle HTML nuevo con CSS viejo guardado en el navegador.
 - HTML semántico, foco visible, `prefers-reduced-motion`, navegación móvil
   inferior y objetivos táctiles amplios.
 

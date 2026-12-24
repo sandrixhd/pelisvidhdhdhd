@@ -221,7 +221,7 @@ async function shell(request, env, { status = 200, seo, fallback = "" }) {
       ...SECURITY_HEADERS,
       "content-type": "text/html; charset=utf-8",
       "content-security-policy": CSP,
-      "cache-control": status === 200 ? "public, max-age=0, s-maxage=300, stale-while-revalidate=86400" : "no-store",
+      "cache-control": status === 200 ? "public, max-age=0, must-revalidate" : "no-store",
     },
   });
 }
