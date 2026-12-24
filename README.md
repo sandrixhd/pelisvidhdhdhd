@@ -24,6 +24,7 @@ pelisvidhd/
 │   └── assets/
 │       ├── css/styles.css
 │       ├── tmdb-logo.svg    ← logo oficial de TMDB para el carrusel
+│       └── fonts/           ← Sora local (woff2 + licencia OFL)
 │       └── js/  app.js (router + vistas) · api.js · icons.js (Iconaut)
 ├── functions/
 │   ├── [[path]].js          ← router: /api/*, páginas con SEO, sitemap, robots
@@ -158,6 +159,8 @@ web y su ficha devuelve 404.
   (en `wrangler.jsonc` o como variables de entorno).
 - HLS (`.m3u8`) se reproduce nativo en Safari y con hls.js cargado bajo
   demanda en el resto de navegadores.
-- Tema rojo sobre negro AMOLED (`#000`), barra superior flotante y redonda,
-  carrusel principal centrado y logo oficial de TMDB en el carrusel.
+- Tema monocromo sobre negro AMOLED puro (`#000`), sin acentos rojos:
+  tipografía Sora local, barra superior flotante y redonda, menú lateral,
+  buscador móvil reducido a un icono arriba a la derecha, carrusel principal
+  centrado y logo oficial de TMDB en el carrusel.
 - Atribución TMDB incluida en el carrusel y en el pie, como pide su licencia.

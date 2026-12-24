@@ -10,24 +10,22 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
+  <link rel="preload" href="/assets/fonts/sora-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/assets/css/styles.css">
   <script type="module" src="/assets/js/app.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#app">Saltar al contenido</a>
   <header class="topbar" id="topbar">
+    <button class="icon-btn menu-btn" id="menu-open" type="button" aria-label="Abrir menú" aria-controls="side-menu" aria-expanded="false">
+      <span data-icon="menu" aria-hidden="true"></span>
+    </button>
     <a class="brand" href="/" aria-label="PelisVidHD, inicio">
       <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" focusable="false"><path d="M7 4.8v14.4c0 .9 1 1.5 1.8 1L20 13a1.2 1.2 0 0 0 0-2L8.8 3.8C8 3.3 7 3.9 7 4.8Z" fill="currentColor"/></svg>
       </span>
       <span class="brand-name">PelisVid<em>HD</em></span>
     </a>
-    <nav class="main-nav" aria-label="Navegación principal">
-      <a href="/" data-nav="/">Inicio</a>
-      <a href="/peliculas" data-nav="/peliculas">Películas</a>
-      <a href="/series" data-nav="/series">Series</a>
-      <a href="/mi-lista" data-nav="/mi-lista">Mi lista</a>
-    </nav>
     <form class="searchbox" id="search-form" role="search" autocomplete="off">
       <label class="sr-only" for="search-input">Buscar películas y series</label>
       <span class="search-icon" data-icon="search" aria-hidden="true"></span>
@@ -35,7 +33,58 @@
       <button class="search-clear" id="search-clear" type="button" aria-label="Limpiar búsqueda" hidden></button>
       <div class="search-suggestions" id="search-suggestions" role="listbox" aria-label="Sugerencias" hidden></div>
     </form>
+    <button class="icon-btn mobile-search-btn" id="mobile-search-toggle" type="button" aria-label="Abrir buscador" aria-controls="search-form" aria-expanded="false">
+      <span data-icon="search" aria-hidden="true"></span>
+    </button>
   </header>
+
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+  <aside class="side-menu" id="side-menu" aria-label="Menú principal" aria-hidden="true">
+    <div class="side-menu-head">
+      <a class="brand" href="/" aria-label="PelisVidHD, inicio">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false"><path d="M7 4.8v14.4c0 .9 1 1.5 1.8 1L20 13a1.2 1.2 0 0 0 0-2L8.8 3.8C8 3.3 7 3.9 7 4.8Z" fill="currentColor"/></svg>
+        </span>
+        <span class="brand-name">PelisVid<em>HD</em></span>
+      </a>
+      <button class="icon-btn" id="menu-close" type="button" aria-label="Cerrar menú">
+        <span data-icon="close" aria-hidden="true"></span>
+      </button>
+    </div>
+    <nav class="side-nav" aria-label="Navegación principal">
+      <a href="/" data-nav="/">
+        <span class="side-nav-icon" data-icon="home" aria-hidden="true"></span>
+        <span><strong>Inicio</strong><small>Destacados y novedades</small></span>
+        <span class="side-nav-chevron" data-icon="chevron-right" aria-hidden="true"></span>
+      </a>
+      <a href="/peliculas" data-nav="/peliculas">
+        <span class="side-nav-icon" data-icon="film" aria-hidden="true"></span>
+        <span><strong>Películas</strong><small>Catálogo disponible</small></span>
+        <span class="side-nav-chevron" data-icon="chevron-right" aria-hidden="true"></span>
+      </a>
+      <a href="/series" data-nav="/series">
+        <span class="side-nav-icon" data-icon="tv" aria-hidden="true"></span>
+        <span><strong>Series</strong><small>Temporadas y episodios</small></span>
+        <span class="side-nav-chevron" data-icon="chevron-right" aria-hidden="true"></span>
+      </a>
+      <a href="/buscar" data-nav="/buscar">
+        <span class="side-nav-icon" data-icon="search" aria-hidden="true"></span>
+        <span><strong>Buscar</strong><small>Encontrá un título</small></span>
+        <span class="side-nav-chevron" data-icon="chevron-right" aria-hidden="true"></span>
+      </a>
+      <a href="/mi-lista" data-nav="/mi-lista">
+        <span class="side-nav-icon" data-icon="bookmark" aria-hidden="true"></span>
+        <span><strong>Mi lista</strong><small>Guardados y progreso</small></span>
+        <span class="side-nav-chevron" data-icon="chevron-right" aria-hidden="true"></span>
+      </a>
+    </nav>
+    <div class="side-menu-foot">
+      <a href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" aria-label="TMDB, The Movie Database">
+        <img src="/assets/tmdb-logo.svg" alt="TMDB" width="190" height="82" loading="lazy" decoding="async">
+      </a>
+      <p>Datos e imágenes de TMDB.</p>
+    </div>
+  </aside>
 
   <main id="app" tabindex="-1">
     <!--APP_FALLBACK-->

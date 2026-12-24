@@ -10,6 +10,11 @@ const searchInput = document.getElementById("search-input");
 const searchClear = document.getElementById("search-clear");
 const suggestionsBox = document.getElementById("search-suggestions");
 const toastEl = document.getElementById("toast");
+const menuOpenBtn = document.getElementById("menu-open");
+const menuCloseBtn = document.getElementById("menu-close");
+const sideMenu = document.getElementById("side-menu");
+const drawerBackdrop = document.getElementById("drawer-backdrop");
+const mobileSearchBtn = document.getElementById("mobile-search-toggle");
 
 let routeController = null;
 let heroTimer = null;
@@ -86,7 +91,6 @@ function card(title, { progress = false } = {}) {
     <span class="card-poster">
       ${posterImg(title)}
       ${title.rating ? `<span class="card-rating">${icon("star-solid")}${title.rating.toFixed(1)}</span>` : ""}
-      ${title.hasSources ? `<span class="card-available">${icon("play")}Disponible</span>` : ""}
       <span class="card-type">${typeLabel(title.type)}</span>
       <span class="card-play" aria-hidden="true"><span>${icon("play")}</span></span>
     </span>
@@ -200,12 +204,11 @@ function renderHero(featured) {
         <a class="tmdb-logo-badge" href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" aria-label="TMDB, The Movie Database">
           <img src="/assets/tmdb-logo.svg" alt="TMDB" width="190" height="82" decoding="async">
         </a>
-        <span class="hero-kicker">${icon("flame")} Disponible en PelisVidHD · ${typeLabel(t.type)}</span>
+        <span class="hero-kicker">${icon("flame")} Destacado · ${typeLabel(t.type)}</span>
         <h1>${esc(t.title)}</h1>
         <div class="meta-line">
           ${t.rating ? `<span class="rating">${icon("star-solid")}${t.rating.toFixed(1)}</span>` : ""}
           ${t.year ? `<span>${t.year}</span>` : ""}
-          ${t.hasSources ? `<span class="badge">Disponible para ver</span>` : ""}
           <span class="badge">HD</span>
         </div>
         <p class="hero-overview">${esc(t.overview || "Descubre todos los detalles, el reparto y el tráiler oficial.")}</p>
@@ -447,7 +450,7 @@ async function viewDetail(type, id, params, signal) {
       <div class="detail-inner">
         <div class="detail-poster">${posterImg(detail, { eager: true })}</div>
         <div class="detail-main">
-          <span class="hero-kicker">${icon(isTv ? "tv" : "film")} ${typeLabel(type)}${detail.hasSources ? " · Disponible" : ""}</span>
+          <span class="hero-kicker">${icon(isTv ? "tv" : "film")} ${typeLabel(type)}</span>
           <h1>${esc(detail.title)}</h1>
           ${detail.tagline ? `<p class="tagline">“${esc(detail.tagline)}”</p>` : ""}
           <div class="meta-line">
@@ -810,6 +813,8 @@ async function router(force = false) {
   const { signal } = routeController;
   clearInterval(heroTimer);
   hideSuggestions();
+  closeMenu();
+  closeMobileSearch();
   updateNav();
   const path = location.pathname.length > 1 ? location.pathname.replace(/\/+$/, "") : "/";
   const params = new URLSearchParams(location.search);
@@ -868,7 +873,7 @@ searchInput.addEventListener("input", () => {
         ? items.map((t) => `
           <a class="suggestion" role="option" href="${esc(t.url)}">
             ${t.posterSmall ? `<img src="${esc(t.posterSmall)}" alt="" loading="lazy" decoding="async">` : `<span class="poster-fallback">${icon("film")}</span>`}
-            <span><strong>${esc(t.title)}</strong><span>${typeLabel(t.type)}${t.year ? ` · ${t.year}` : ""}${t.rating ? ` · ★ ${t.rating.toFixed(1)}` : ""}${t.hasSources ? " · Disponible" : ""}</span></span>
+            <span><strong>${esc(t.title)}</strong><span>${typeLabel(t.type)}${t.year ? ` · ${t.year}` : ""}${t.rating ? ` · ★ ${t.rating.toFixed(1)}` : ""}</span></span>
           </a>`).join("") +
           `<a class="suggestion" href="/buscar?q=${encodeURIComponent(query)}"><span><strong>Ver todos los resultados</strong><span>${data.totalResults.toLocaleString("es-ES")} títulos</span></span></a>`
         : `<div class="suggestion-empty">Sin resultados para “${esc(query)}”</div>`;
@@ -885,7 +890,10 @@ document.addEventListener("click", (event) => {
   if (!searchForm.contains(event.target)) hideSuggestions();
 });
 searchInput.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") hideSuggestions();
+  if (event.key === "Escape") {
+    hideSuggestions();
+    closeMobileSearch();
+  }
 });
 searchClear.addEventListener("click", () => {
   searchInput.value = "";
@@ -897,8 +905,68 @@ searchForm.addEventListener("submit", (event) => {
   event.preventDefault();
   const query = searchInput.value.trim();
   hideSuggestions();
+  closeMobileSearch();
   navigate(query ? `/buscar?q=${encodeURIComponent(query)}` : "/buscar");
 });
+
+
+/* ---------------- Menú lateral y buscador móvil ---------------- */
+function openMenu() {
+  sideMenu.classList.add("open");
+  sideMenu.setAttribute("aria-hidden", "false");
+  drawerBackdrop.hidden = false;
+  requestAnimationFrame(() => drawerBackdrop.classList.add("show"));
+  document.body.classList.add("menu-open");
+  menuOpenBtn.setAttribute("aria-expanded", "true");
+  menuCloseBtn.focus({ preventScroll: true });
+}
+
+function closeMenu({ restoreFocus = false } = {}) {
+  if (!sideMenu.classList.contains("open")) return;
+  sideMenu.classList.remove("open");
+  sideMenu.setAttribute("aria-hidden", "true");
+  drawerBackdrop.classList.remove("show");
+  setTimeout(() => { drawerBackdrop.hidden = true; }, 280);
+  document.body.classList.remove("menu-open");
+  menuOpenBtn.setAttribute("aria-expanded", "false");
+  if (restoreFocus) menuOpenBtn.focus({ preventScroll: true });
+}
+
+function closeMobileSearch() {
+  if (!document.body.classList.contains("search-open")) return;
+  document.body.classList.remove("search-open");
+  mobileSearchBtn.setAttribute("aria-expanded", "false");
+  mobileSearchBtn.setAttribute("aria-label", "Abrir buscador");
+  mobileSearchBtn.innerHTML = icon("search");
+  hideSuggestions();
+}
+
+function toggleMobileSearch() {
+  const opening = !document.body.classList.contains("search-open");
+  if (!opening) {
+    closeMobileSearch();
+    return;
+  }
+  closeMenu();
+  document.body.classList.add("search-open");
+  mobileSearchBtn.setAttribute("aria-expanded", "true");
+  mobileSearchBtn.setAttribute("aria-label", "Cerrar buscador");
+  mobileSearchBtn.innerHTML = icon("close");
+  requestAnimationFrame(() => searchInput.focus({ preventScroll: true }));
+}
+
+menuOpenBtn.addEventListener("click", openMenu);
+menuCloseBtn.addEventListener("click", () => closeMenu({ restoreFocus: true }));
+drawerBackdrop.addEventListener("click", () => closeMenu({ restoreFocus: true }));
+mobileSearchBtn.addEventListener("click", toggleMobileSearch);
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  if (sideMenu.classList.contains("open")) closeMenu({ restoreFocus: true });
+  else closeMobileSearch();
+});
+window.addEventListener("resize", () => {
+  if (window.innerWidth > 760) closeMobileSearch();
+}, { passive: true });
 
 /* ---------------- Arranque ---------------- */
 document.querySelectorAll("[data-icon]").forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
