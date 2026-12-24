@@ -171,6 +171,11 @@ web y su ficha devuelve 404.
   español → inglés → sin idioma → cualquier otro idioma.
 - Atribución TMDB incluida en el menú lateral y en el pie, como pide su licencia.
 
+- Header v9 tipo imagen: logo play/P sin nombre de la web, menú al lado,
+  búsqueda y Mi lista a la derecha, sin píldora ni blur; el backdrop del
+  título del carrusel o de la ficha elegida queda como fondo de toda la
+  página con crossfade y velo oscuro; en celulares el carrusel y los
+  detalles de la ficha bajan más.
 - Experiencia premium v8 (sin modo ambiente): hero con movimiento y progreso,
   tarjetas con acción rápida, filas con flechas/arrastre, header adaptativo,
   transición póster→ficha, buscador Spotlight con historial y descubrimiento,

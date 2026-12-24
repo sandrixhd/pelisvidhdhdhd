@@ -1,0 +1,1600 @@
+import { icon } from "./icons.js";
+import {
+  ApiClientError, getCatalog, getGenres, getHome, getSeason, getSources, getTitle, searchTitles,
+} from "./api.js";
+
+const app = document.getElementById("app");
+const topbar = document.getElementById("topbar");
+const searchForm = document.getElementById("search-form");
+const searchInput = document.getElementById("search-input");
+const searchClear = document.getElementById("search-clear");
+const suggestionsBox = document.getElementById("search-suggestions");
+const toastEl = document.getElementById("toast");
+const menuOpenBtn = document.getElementById("menu-open");
+const menuCloseBtn = document.getElementById("menu-close");
+const sideMenu = document.getElementById("side-menu");
+const drawerBackdrop = document.getElementById("drawer-backdrop");
+const mobileSearchBtn = document.getElementById("mobile-search-toggle");
+const spotlight = document.getElementById("search-spotlight");
+const spotlightInput = document.getElementById("spotlight-input");
+const spotlightResults = document.getElementById("spotlight-results");
+const toastText = document.getElementById("toast-text");
+const toastAction = document.getElementById("toast-action");
+const pageBackdrop = document.getElementById("page-backdrop");
+let currentPageBackdrop = "";
+function setPageBackdrop(url) {
+  if (!pageBackdrop || !url || url === currentPageBackdrop) return;
+  currentPageBackdrop = url;
+  const layers = [...pageBackdrop.querySelectorAll(".page-backdrop-img")];
+  const active = layers.find((img) => img.classList.contains("active")) || layers[0];
+  const next = layers.find((img) => img !== active) || layers[1];
+  const reveal = () => {
+    next.classList.add("active");
+    active.classList.remove("active");
+    document.body.classList.add("has-page-backdrop");
+  };
+  next.onload = reveal;
+  next.onerror = () => {};
+  next.src = url;
+  if (next.complete && next.naturalWidth) reveal();
+}
+
+let routeController = null;
+let heroTimer = null;
+let toastTimer = null;
+
+/* ---------------- utilidades ---------------- */
+const esc = (value = "") => String(value)
+  .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+  .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+
+const typeLabel = (type) => (type === "tv" ? "Serie" : "Película");
+const catalogPath = (type) => (type === "tv" ? "/series" : "/peliculas");
+
+function formatDate(value) {
+  if (!value) return "Fecha por confirmar";
+  const date = new Date(`${value}T12:00:00`);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" });
+}
+function formatRuntime(minutes) {
+  if (!minutes) return null;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h ? `${h} h ${m ? `${m} min` : ""}`.trim() : `${m} min`;
+}
+function toast(message, { actionLabel = null, onAction = null } = {}) {
+  toastText.textContent = message;
+  toastAction.hidden = !actionLabel;
+  toastAction.textContent = actionLabel || "";
+  toastAction.onclick = actionLabel ? () => { hideToast(); onAction?.(); } : null;
+  toastEl.hidden = false;
+  requestAnimationFrame(() => toastEl.classList.add("show"));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, actionLabel ? 5200 : 2800);
+}
+function hideToast() {
+  clearTimeout(toastTimer);
+  toastEl.classList.remove("show");
+  setTimeout(() => { toastEl.hidden = true; }, 260);
+}
+
+/* ---------------- almacenamiento local ---------------- */
+const store = {
+  read(key, fallback) {
+    try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+  },
+  write(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* modo privado */ }
+  },
+};
+const getFavorites = () => store.read("pelisvidhd:favorites", []);
+const isFavorite = (type, id) => getFavorites().some((f) => f.type === type && f.id === id);
+function toggleFavorite(title) {
+  const favorites = getFavorites();
+  const index = favorites.findIndex((f) => f.type === title.type && f.id === title.id);
+  if (index >= 0) favorites.splice(index, 1);
+  else favorites.unshift({ ...title, savedAt: Date.now() });
+  store.write("pelisvidhd:favorites", favorites.slice(0, 200));
+  return index < 0;
+}
+function syncFavoriteButtons(title) {
+  const saved = isFavorite(title.type, title.id);
+  document.querySelectorAll(`[data-card-fav="${title.type}:${title.id}"]`).forEach((btn) => {
+    btn.classList.toggle("saved", saved);
+    btn.setAttribute("aria-pressed", String(saved));
+    if (btn.classList.contains("card-fav")) {
+      btn.innerHTML = icon(saved ? "check" : "bookmark");
+      btn.setAttribute("aria-label", `${saved ? "Quitar de" : "Agregar a"} Mi lista: ${title.title}`);
+    } else {
+      btn.innerHTML = `${icon(saved ? "check" : "bookmark")}<span>${saved ? "En mi lista" : "Mi lista"}</span>`;
+    }
+  });
+  const detailBtn = document.getElementById("fav-btn");
+  if (detailBtn && location.pathname.startsWith(title.url.split("?")[0])) {
+    detailBtn.classList.toggle("saved", saved);
+    detailBtn.setAttribute("aria-pressed", String(saved));
+    detailBtn.innerHTML = `${icon(saved ? "check" : "bookmark")}<span>${saved ? "En mi lista" : "Mi lista"}</span>`;
+  }
+  return saved;
+}
+const getContinue = () => store.read("pelisvidhd:continue", []);
+function saveContinue(title, season, episode, progress = null) {
+  const previous = getContinue().find((i) => i.type === title.type && i.id === title.id);
+  const items = getContinue().filter((i) => !(i.type === title.type && i.id === title.id));
+  items.unshift({
+    ...title,
+    season: season || null,
+    episode: episode || null,
+    progressPct: progress?.pct ?? previous?.progressPct ?? null,
+    progressSeconds: progress?.seconds ?? previous?.progressSeconds ?? null,
+    durationSeconds: progress?.duration ?? previous?.durationSeconds ?? null,
+    watchedAt: Date.now(),
+  });
+  store.write("pelisvidhd:continue", items.slice(0, 30));
+}
+function removeContinue(type, id) {
+  store.write("pelisvidhd:continue", getContinue().filter((i) => !(i.type === type && i.id === id)));
+}
+const getSearchHistory = () => store.read("pelisvidhd:search-history", []);
+function saveSearchHistory(query) {
+  const clean = query.trim();
+  if (clean.length < 2) return;
+  const items = [clean, ...getSearchHistory().filter((q) => q.toLowerCase() !== clean.toLowerCase())];
+  store.write("pelisvidhd:search-history", items.slice(0, 8));
+}
+const getPlaybackPrefs = () => store.read("pelisvidhd:playback-prefs", {});
+function savePlaybackPrefs(patch) {
+  store.write("pelisvidhd:playback-prefs", { ...getPlaybackPrefs(), ...patch });
+}
+
+/* ---------------- componentes ---------------- */
+function posterImg(title, { eager = false } = {}) {
+  if (!title.poster) return `<span class="poster-fallback">${icon(title.type === "tv" ? "tv" : "film")}</span>`;
+  return `<img src="${esc(title.posterSmall || title.poster)}" srcset="${esc(title.posterSmall || title.poster)} 342w, ${esc(title.poster)} 500w" sizes="(max-width:760px) 140px, 200px" alt="Póster de ${esc(title.title)}" width="500" height="750" loading="${eager ? "eager" : "lazy"}" decoding="async">`;
+}
+
+const cardTitles = new Map();
+function rememberCardTitle(title) {
+  cardTitles.set(`${title.type}:${title.id}`, title);
+}
+function card(title, { progress = false } = {}) {
+  rememberCardTitle(title);
+  const saved = isFavorite(title.type, title.id);
+  const href = title.season && title.episode
+    ? `${title.url}?temporada=${title.season}&episodio=${title.episode}`
+    : title.url;
+  const pct = Number.isFinite(title.progressPct) ? Math.max(0, Math.min(100, title.progressPct)) : null;
+  return `
+  <article class="card">
+    <a class="card-link" href="${esc(href)}" aria-label="${esc(title.title)}${title.year ? ` (${title.year})` : ""}, ${typeLabel(title.type).toLowerCase()}">
+      <span class="card-poster">
+        ${posterImg(title)}
+        ${title.rating ? `<span class="card-rating">${icon("star-solid")}${title.rating.toFixed(1)}</span>` : ""}
+        <span class="card-type">${typeLabel(title.type)}</span>
+        <span class="card-play" aria-hidden="true"><span>${icon("play")}</span></span>
+      </span>
+      <span class="card-info">
+        <h3>${esc(title.title)}</h3>
+        <p>${title.year || "—"}${title.season && title.episode ? ` · T${title.season} E${title.episode}` : ""}</p>
+        ${progress && pct !== null ? `<span class="card-progress"><span style="width:${pct}%"></span></span>` : ""}
+      </span>
+    </a>
+    <button class="card-fav ${saved ? "saved" : ""}" type="button" data-card-fav="${title.type}:${title.id}"
+      aria-pressed="${saved}" aria-label="${saved ? "Quitar de" : "Agregar a"} Mi lista: ${esc(title.title)}">
+      ${icon(saved ? "check" : "bookmark")}
+    </button>
+  </article>`;
+}
+
+function continueCard(title) {
+  rememberCardTitle(title);
+  const href = title.season && title.episode
+    ? `${title.url}?temporada=${title.season}&episodio=${title.episode}#reproductor`
+    : `${title.url}#reproductor`;
+  const pct = Number.isFinite(title.progressPct) ? Math.max(0, Math.min(100, title.progressPct)) : null;
+  return `
+  <article class="continue-card">
+    <a class="continue-link" href="${esc(href)}" aria-label="Seguir viendo ${esc(title.title)}">
+      <span class="continue-media">
+        ${title.backdropSmall || title.backdrop
+          ? `<img src="${esc(title.backdropSmall || title.backdrop)}" alt="" loading="lazy" decoding="async">`
+          : posterImg(title)}
+        <span class="continue-play">${icon("play")}</span>
+        ${pct !== null ? `<span class="continue-progress"><span style="width:${pct}%"></span></span>` : ""}
+      </span>
+      <span class="continue-info">
+        <strong>${esc(title.title)}</strong>
+        <small>${title.season && title.episode ? `Temporada ${title.season} · Episodio ${title.episode}` : typeLabel(title.type)}${pct !== null ? ` · ${Math.round(pct)}%` : ""}</small>
+      </span>
+    </a>
+    <button class="continue-remove" type="button" data-continue-remove="${title.type}:${title.id}"
+      aria-label="Quitar ${esc(title.title)} de Seguir viendo">${icon("close")}</button>
+  </article>`;
+}
+
+function railSection({ title, iconName, items, href, progress = false, wide = false }) {
+  if (!items?.length) return "";
+  return `
+  <section class="row-section" aria-label="${esc(title)}">
+    <div class="row-head">
+      <h2>${icon(iconName)}${esc(title)}</h2>
+      ${href ? `<a href="${href}">Ver todo ${icon("chevron-right")}</a>` : ""}
+    </div>
+    <div class="rail-wrap" data-rail-wrap>
+      <button class="rail-arrow rail-prev" type="button" data-rail-prev aria-label="Anterior en ${esc(title)}">${icon("chevron-left")}</button>
+      <div class="rail ${wide ? "rail-wide" : ""}" data-rail>
+        ${items.map((t) => wide ? continueCard(t) : card(t, { progress })).join("")}
+      </div>
+      <button class="rail-arrow rail-next" type="button" data-rail-next aria-label="Siguiente en ${esc(title)}">${icon("chevron-right")}</button>
+    </div>
+  </section>`;
+}
+
+function bindRails(root = document) {
+  root.querySelectorAll("[data-rail-wrap]:not([data-bound])").forEach((wrap) => {
+    wrap.dataset.bound = "1";
+    const rail = wrap.querySelector("[data-rail]");
+    const prev = wrap.querySelector("[data-rail-prev]");
+    const next = wrap.querySelector("[data-rail-next]");
+    const update = () => {
+      const max = rail.scrollWidth - rail.clientWidth - 4;
+      wrap.classList.toggle("can-prev", rail.scrollLeft > 4);
+      wrap.classList.toggle("can-next", rail.scrollLeft < max);
+      prev.disabled = rail.scrollLeft <= 4;
+      next.disabled = rail.scrollLeft >= max;
+    };
+    prev.addEventListener("click", () => rail.scrollBy({ left: -rail.clientWidth * .82, behavior: "smooth" }));
+    next.addEventListener("click", () => rail.scrollBy({ left: rail.clientWidth * .82, behavior: "smooth" }));
+    rail.addEventListener("scroll", update, { passive: true });
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let startScroll = 0;
+    rail.addEventListener("pointerdown", (event) => {
+      if (event.pointerType !== "mouse" || event.button !== 0) return;
+      dragging = true; moved = false; startX = event.clientX; startScroll = rail.scrollLeft;
+    });
+    rail.addEventListener("pointermove", (event) => {
+      if (!dragging) return;
+      const dx = event.clientX - startX;
+      if (Math.abs(dx) > 6) {
+        moved = true;
+        rail.classList.add("dragging");
+        rail.scrollLeft = startScroll - dx;
+      }
+    });
+    const stop = () => { dragging = false; rail.classList.remove("dragging"); };
+    rail.addEventListener("pointerup", stop);
+    rail.addEventListener("pointercancel", stop);
+    rail.addEventListener("click", (event) => {
+      if (!moved) return;
+      event.preventDefault();
+      event.stopPropagation();
+      moved = false;
+    }, true);
+    requestAnimationFrame(update);
+  });
+}
+
+function skeletonGrid(count = 12) {
+  return `<div class="skeleton-grid" aria-hidden="true">${"<div class=\"skeleton\"></div>".repeat(count)}</div>`;
+}
+
+function errorBox(error, retryLabel = "Reintentar") {
+  const missing = error instanceof ApiClientError && error.details?.variables;
+  return `
+  <div class="error-box" role="alert">
+    ${icon("circle-alert")}
+    <h2>${missing ? "Falta terminar la configuración" : "Algo salió mal"}</h2>
+    <p>${esc(error.message || "Ocurrió un error inesperado.")}</p>
+    ${missing ? `<p>Define ${error.details.variables.map((v) => `<code>${esc(v)}</code>`).join(" y ")} en Cloudflare Pages → Settings → Variables and Secrets como secreto cifrado (Encrypt, Production y Preview; o en <code>.dev.vars</code> en local) y vuelve a desplegar.</p>` : ""}
+    <button class="btn btn-primary" type="button" data-retry>${icon("history")}${retryLabel}</button>
+  </div>`;
+}
+
+function bindRetry() {
+  app.querySelector("[data-retry]")?.addEventListener("click", () => router(true));
+}
+
+function setTitle(title) {
+  document.title = title;
+}
+
+function updateNav() {
+  const path = location.pathname;
+  document.querySelectorAll("[data-nav]").forEach((link) => {
+    const target = link.dataset.nav;
+    const active = target === "/" ? path === "/" : path.startsWith(target)
+      || (target === "/peliculas" && path.startsWith("/pelicula/"))
+      || (target === "/series" && path.startsWith("/serie/"));
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+}
+
+/* ---------------- Inicio ---------------- */
+async function viewHome(signal) {
+  setTitle("PelisVidHD — Películas y series en HD");
+  app.innerHTML = `<div class="page">${skeletonGrid(18)}</div>`;
+  let home;
+  try {
+    home = await getHome({ signal });
+  } catch (error) {
+    if (error.name === "AbortError") return;
+    app.innerHTML = `<div class="page">${errorBox(error)}</div>`;
+    bindRetry();
+    return;
+  }
+  const featured = home.featured.length ? home.featured : home.trending.slice(0, 5);
+  const continueItems = getContinue().filter((t) => t.hasSources);
+  if (!featured.length && !home.available.length) {
+    app.innerHTML = `
+    <div class="page">
+      <div class="empty catalog-empty">
+        ${icon("film")}
+        <h1>El catálogo todavía está vacío</h1>
+        <p>Cuando agregues películas o series con servidores activos en Supabase, van a aparecer acá automáticamente.</p>
+      </div>
+    </div>`;
+    return;
+  }
+  app.innerHTML = `
+    <section class="hero" id="hero" aria-label="Destacado"></section>
+    ${railSection({ title: "Seguir viendo", iconName: "history", items: continueItems, progress: true, wide: true })}
+    ${railSection({ title: "Agregados recientemente", iconName: "play-circle", items: home.available })}
+    ${railSection({ title: "Tendencias del catálogo", iconName: "flame", items: home.trending })}
+    ${railSection({ title: "Películas", iconName: "film", items: home.movies, href: "/peliculas" })}
+    ${railSection({ title: "Series", iconName: "tv", items: home.series, href: "/series" })}
+    ${railSection({ title: "Mejor valoradas", iconName: "star", items: home.topRated })}
+    ${railSection({ title: "Próximos estrenos", iconName: "calendar", items: home.upcoming, href: "/peliculas?orden=newest" })}
+  `;
+  renderHero(featured);
+  bindRails(app);
+}
+
+function renderHero(featured) {
+  const hero = document.getElementById("hero");
+  if (!hero || !featured.length) return;
+  let index = 0;
+  let paused = false;
+  let touchX = null;
+  const duration = 7000;
+
+  const draw = () => {
+    const t = featured[index];
+    rememberCardTitle(t);
+    setPageBackdrop(t.backdrop);
+    const saved = isFavorite(t.type, t.id);
+    hero.innerHTML = `
+      <div class="hero-media">
+        <img src="${esc(t.backdrop)}" srcset="${esc(t.backdropSmall || t.backdrop)} 780w, ${esc(t.backdrop)} 1280w" sizes="100vw" alt="" fetchpriority="high" decoding="async">
+      </div>
+      <div class="hero-content">
+        <span class="hero-kicker">${icon("flame")} Destacado · ${typeLabel(t.type)}</span>
+        ${t.logo?.url
+          ? `<h1 class="hero-title-logo"><span class="sr-only">${esc(t.title)}</span><img src="${esc(t.logo.url)}"${t.logo.srcset ? ` srcset="${esc(t.logo.srcset)}" sizes="(max-width:760px) 86vw, 680px"` : ""} alt="${esc(t.title)}" decoding="async"></h1>`
+          : `<h1>${esc(t.title)}</h1>`}
+        <div class="meta-line">
+          ${t.rating ? `<span class="rating">${icon("star-solid")}${t.rating.toFixed(1)}</span>` : ""}
+          ${t.year ? `<span>${t.year}</span>` : ""}
+          <span class="badge">HD</span>
+        </div>
+        <p class="hero-overview">${esc(t.overview || "Descubre todos los detalles, el reparto y el tráiler oficial.")}</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="${esc(t.url)}#reproductor">${icon("play")} Ver ahora</a>
+          <a class="btn btn-ghost" href="${esc(t.url)}">${icon("info-circle")} Más información</a>
+          <button class="btn btn-ghost ${saved ? "saved" : ""}" type="button" data-card-fav="${t.type}:${t.id}" aria-pressed="${saved}">
+            ${icon(saved ? "check" : "bookmark")}<span>${saved ? "En mi lista" : "Mi lista"}</span>
+          </button>
+        </div>
+      </div>
+      <div class="hero-dots" role="tablist" aria-label="Destacados">
+        ${featured.map((_, i) => `
+          <button type="button" data-hero="${i}" class="${i === index ? "active" : ""}" aria-label="Destacado ${i + 1}">
+            ${i === index ? `<span class="hero-progress" style="animation-duration:${duration}ms"></span>` : ""}
+          </button>`).join("")}
+      </div>`;
+    hero.classList.toggle("paused", paused);
+    hero.querySelectorAll("[data-hero]").forEach((btn) => btn.addEventListener("click", () => {
+      index = Number(btn.dataset.hero);
+      draw();
+      restart();
+    }));
+  };
+
+  const step = (delta) => {
+    index = (index + delta + featured.length) % featured.length;
+    draw();
+    restart();
+  };
+  const restart = () => {
+    clearInterval(heroTimer);
+    if (featured.length > 1 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      heroTimer = setInterval(() => {
+        if (!document.getElementById("hero")) { clearInterval(heroTimer); return; }
+        if (!paused && !document.hidden) step(1);
+      }, duration);
+    }
+  };
+  const setPaused = (value) => {
+    paused = value;
+    hero.classList.toggle("paused", paused);
+  };
+  hero.addEventListener("mouseenter", () => setPaused(true));
+  hero.addEventListener("mouseleave", () => setPaused(false));
+  hero.addEventListener("focusin", () => setPaused(true));
+  hero.addEventListener("focusout", () => setPaused(false));
+  hero.addEventListener("touchstart", (event) => {
+    touchX = event.touches[0].clientX;
+    setPaused(true);
+  }, { passive: true });
+  hero.addEventListener("touchend", (event) => {
+    const endX = event.changedTouches[0].clientX;
+    if (touchX !== null && Math.abs(endX - touchX) > 48) step(endX < touchX ? 1 : -1);
+    touchX = null;
+    setTimeout(() => setPaused(false), 1200);
+  }, { passive: true });
+
+  draw();
+  restart();
+}
+
+/* ---------------- Catálogo ---------------- */
+async function viewCatalog(type, params, signal) {
+  const isMovie = type === "movie";
+  setTitle(`${isMovie ? "Películas" : "Series"} — PelisVidHD`);
+  const state = {
+    genre: params.get("genero") || "",
+    year: params.get("ano") || "",
+    rating: params.get("puntuacion") || "",
+    sort: params.get("orden") || "popularity",
+    page: 1,
+  };
+  const years = [];
+  for (let y = new Date().getFullYear() + 1; y >= 1950; y--) years.push(y);
+  app.innerHTML = `
+  <div class="page">
+    <div class="page-head">
+      <h1>${isMovie ? "Películas" : "Series"}</h1>
+      <p>Solo aparecen los títulos disponibles en PelisVidHD. La información, las imágenes y las puntuaciones vienen de TMDB.</p>
+    </div>
+    <div class="catalog-toolbar">
+      <button class="btn btn-ghost filters-open" type="button" id="filters-open" aria-controls="filters" aria-expanded="false">
+        ${icon("filter")} Filtros <span class="filter-count" id="filter-count" hidden></span>
+      </button>
+      <button class="btn btn-ghost filters-clear" type="button" id="filters-clear">${icon("close")} Limpiar todo</button>
+    </div>
+    <div class="filters-backdrop" id="filters-backdrop" hidden></div>
+    <form class="filters" id="filters" aria-label="Filtros del catálogo">
+      <div class="filters-head">
+        <strong>${icon("filter")} Filtros</strong>
+        <button class="icon-btn" type="button" id="filters-close" aria-label="Cerrar filtros">${icon("close")}</button>
+      </div>
+      <div class="field">
+        <label for="f-genre">${icon("layout-grid")} Género</label>
+        <select id="f-genre" name="genero"><option value="">Todos los géneros</option></select>
+      </div>
+      <div class="field">
+        <label for="f-year">${icon("calendar")} Año</label>
+        <select id="f-year" name="ano">
+          <option value="">Todos los años</option>
+          ${years.map((y) => `<option value="${y}" ${String(y) === state.year ? "selected" : ""}>${y}</option>`).join("")}
+        </select>
+      </div>
+      <div class="field">
+        <label for="f-rating">${icon("star")} Puntuación mínima</label>
+        <select id="f-rating" name="puntuacion">
+          <option value="">Cualquiera</option>
+          ${[9, 8, 7, 6, 5].map((r) => `<option value="${r}" ${String(r) === state.rating ? "selected" : ""}>${r}+ / 10</option>`).join("")}
+        </select>
+      </div>
+      <div class="field">
+        <label for="f-sort">${icon("filter")} Ordenar por</label>
+        <select id="f-sort" name="orden">
+          <option value="popularity" ${state.sort === "popularity" ? "selected" : ""}>Popularidad</option>
+          <option value="rating" ${state.sort === "rating" ? "selected" : ""}>Puntuación</option>
+          <option value="newest" ${state.sort === "newest" ? "selected" : ""}>Más recientes</option>
+          <option value="oldest" ${state.sort === "oldest" ? "selected" : ""}>Más antiguas</option>
+          <option value="title" ${state.sort === "title" ? "selected" : ""}>Título A–Z</option>
+        </select>
+      </div>
+      <div class="filters-actions">
+        <button class="btn btn-ghost" type="button" id="filters-clear-sheet">${icon("close")} Limpiar todo</button>
+        <button class="btn btn-primary" type="button" id="filters-apply">${icon("check")} Ver resultados</button>
+      </div>
+    </form>
+    <p class="results-count" id="results-count" aria-live="polite"></p>
+    <div id="catalog-results">${skeletonGrid()}</div>
+    <div class="load-more" id="load-more" hidden>
+      <button class="btn btn-ghost" type="button" id="load-more-btn">${icon("plus")} Cargar más</button>
+    </div>
+  </div>`;
+
+  const resultsEl = document.getElementById("catalog-results");
+  const countEl = document.getElementById("results-count");
+  const loadMoreWrap = document.getElementById("load-more");
+  const loadMoreBtn = document.getElementById("load-more-btn");
+  let totalPages = 1;
+  let loading = false;
+
+  try {
+    const { genres } = await getGenres(type, { signal });
+    const select = document.getElementById("f-genre");
+    if (select) {
+      select.innerHTML = `<option value="">Todos los géneros</option>` +
+        genres.map((g) => `<option value="${g.id}" ${String(g.id) === state.genre ? "selected" : ""}>${esc(g.name)}${g.count ? ` (${g.count})` : ""}</option>`).join("");
+    }
+  } catch { /* el filtro de género queda vacío si TMDB falla */ }
+
+  async function load(append = false) {
+    if (loading) return;
+    loading = true;
+    loadMoreBtn.disabled = true;
+    if (!append) resultsEl.innerHTML = skeletonGrid();
+    try {
+      const data = await getCatalog({ type, ...state }, { signal });
+      totalPages = data.totalPages;
+      countEl.textContent = data.totalResults
+        ? `${data.totalResults.toLocaleString("es-ES")} ${isMovie ? "películas" : "series"} encontradas`
+        : "";
+      const cards = data.results.map((t) => card(t)).join("");
+      if (append) {
+        resultsEl.querySelector(".grid")?.insertAdjacentHTML("beforeend", cards);
+      } else if (data.results.length) {
+        resultsEl.innerHTML = `<div class="grid">${cards}</div>`;
+      } else {
+        resultsEl.innerHTML = `<div class="empty">${icon("search")}<h2>Sin resultados</h2><p>Ningún título disponible coincide con esos filtros. Probá con otro género o año.</p></div>`;
+      }
+      loadMoreWrap.hidden = state.page >= totalPages || !data.results.length;
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      resultsEl.innerHTML = errorBox(error);
+      bindRetry();
+      loadMoreWrap.hidden = true;
+    } finally {
+      loading = false;
+      loadMoreBtn.disabled = false;
+    }
+  }
+
+  const filtersEl = document.getElementById("filters");
+  const filtersBackdrop = document.getElementById("filters-backdrop");
+  const filterCountEl = document.getElementById("filter-count");
+  const updateFilterCount = () => {
+    const count = [state.genre, state.year, state.rating, state.sort !== "popularity" ? state.sort : ""]
+      .filter(Boolean).length;
+    filterCountEl.hidden = !count;
+    filterCountEl.textContent = count ? String(count) : "";
+  };
+  const openFilters = () => {
+    filtersEl.classList.add("open");
+    filtersBackdrop.hidden = false;
+    document.body.classList.add("filters-open-body");
+    document.getElementById("filters-open")?.setAttribute("aria-expanded", "true");
+  };
+  const closeFilters = () => {
+    filtersEl.classList.remove("open");
+    filtersBackdrop.hidden = true;
+    document.body.classList.remove("filters-open-body");
+    document.getElementById("filters-open")?.setAttribute("aria-expanded", "false");
+  };
+  const clearFilters = () => {
+    state.genre = ""; state.year = ""; state.rating = ""; state.sort = "popularity"; state.page = 1;
+    filtersEl.querySelector('[name="genero"]').value = "";
+    filtersEl.querySelector('[name="ano"]').value = "";
+    filtersEl.querySelector('[name="puntuacion"]').value = "";
+    filtersEl.querySelector('[name="orden"]').value = "popularity";
+    history.replaceState(null, "", catalogPath(type));
+    updateFilterCount();
+    load(false);
+    toast("Filtros limpiados");
+  };
+  document.getElementById("filters-open").addEventListener("click", openFilters);
+  document.getElementById("filters-close").addEventListener("click", closeFilters);
+  document.getElementById("filters-apply").addEventListener("click", closeFilters);
+  filtersBackdrop.addEventListener("click", closeFilters);
+  document.getElementById("filters-clear").addEventListener("click", clearFilters);
+  document.getElementById("filters-clear-sheet").addEventListener("click", clearFilters);
+  updateFilterCount();
+
+  filtersEl.addEventListener("change", (event) => {
+    const form = new FormData(event.currentTarget);
+    state.genre = form.get("genero") || "";
+    state.year = form.get("ano") || "";
+    state.rating = form.get("puntuacion") || "";
+    state.sort = form.get("orden") || "popularity";
+    state.page = 1;
+    const query = new URLSearchParams();
+    if (state.genre) query.set("genero", state.genre);
+    if (state.year) query.set("ano", state.year);
+    if (state.rating) query.set("puntuacion", state.rating);
+    if (state.sort !== "popularity") query.set("orden", state.sort);
+    history.replaceState(null, "", `${catalogPath(type)}${query.toString() ? `?${query}` : ""}`);
+    updateFilterCount();
+    load(false);
+  });
+  loadMoreBtn.addEventListener("click", () => { state.page += 1; load(true); });
+  await load(false);
+}
+
+/* ---------------- Buscador ---------------- */
+async function viewSearch(params, signal) {
+  setTitle("Buscar — PelisVidHD");
+  const query = (params.get("q") || "").trim();
+  const type = ["movie", "tv"].includes(params.get("tipo")) ? params.get("tipo") : "all";
+  app.innerHTML = `
+  <div class="page">
+    <div class="page-head">
+      <h1>Buscar</h1>
+      <p>${query ? `Resultados para “${esc(query)}” dentro del catálogo disponible.` : "Escribí en el buscador superior para encontrar películas y series disponibles."}</p>
+    </div>
+    <div class="type-tabs" role="tablist" aria-label="Tipo de resultado">
+      ${[["all", "Todo", "layout-grid"], ["movie", "Películas", "film"], ["tv", "Series", "tv"]]
+        .map(([value, label, ic]) => `<button type="button" role="tab" data-type="${value}" class="${type === value ? "active" : ""}" aria-selected="${type === value}">${icon(ic)}${label}</button>`).join("")}
+    </div>
+    <p class="results-count" id="results-count" aria-live="polite"></p>
+    <div id="search-results">${query ? skeletonGrid() : `<div class="empty">${icon("search")}<h2>¿Qué querés ver hoy?</h2><p>Buscá por título dentro del catálogo disponible y entrá directo a la ficha con tráiler, reparto y servidores.</p></div>`}</div>
+    <div class="load-more" id="load-more" hidden>
+      <button class="btn btn-ghost" type="button" id="load-more-btn">${icon("plus")} Cargar más</button>
+    </div>
+  </div>`;
+
+  app.querySelectorAll("[data-type]").forEach((btn) => btn.addEventListener("click", () => {
+    const next = new URLSearchParams();
+    if (query) next.set("q", query);
+    if (btn.dataset.type !== "all") next.set("tipo", btn.dataset.type);
+    navigate(`/buscar${next.toString() ? `?${next}` : ""}`);
+  }));
+  if (!query) return;
+
+  const resultsEl = document.getElementById("search-results");
+  const countEl = document.getElementById("results-count");
+  const loadMoreWrap = document.getElementById("load-more");
+  const loadMoreBtn = document.getElementById("load-more-btn");
+  let page = 1;
+  let totalPages = 1;
+
+  async function load(append = false) {
+    loadMoreBtn.disabled = true;
+    try {
+      const data = await searchTitles({ q: query, type, page }, { signal });
+      totalPages = data.totalPages;
+      countEl.textContent = data.totalResults ? `${data.totalResults.toLocaleString("es-ES")} resultados` : "";
+      const cards = data.results.map((t) => card(t)).join("");
+      if (append) resultsEl.querySelector(".grid")?.insertAdjacentHTML("beforeend", cards);
+      else if (data.results.length) resultsEl.innerHTML = `<div class="grid">${cards}</div>`;
+      else resultsEl.innerHTML = `<div class="empty">${icon("search")}<h2>Sin resultados para “${esc(query)}”</h2><p>Ese título todavía no está disponible en PelisVidHD, o está cargado con otro nombre.</p></div>`;
+      loadMoreWrap.hidden = page >= totalPages || !data.results.length;
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      resultsEl.innerHTML = errorBox(error);
+      bindRetry();
+    } finally {
+      loadMoreBtn.disabled = false;
+    }
+  }
+  loadMoreBtn.addEventListener("click", () => { page += 1; load(true); });
+  await load(false);
+}
+
+/* ---------------- Detalle + reproductor ---------------- */
+async function viewDetail(type, id, params, signal) {
+  app.innerHTML = `<div class="page">${skeletonGrid(6)}</div>`;
+  let detail;
+  try {
+    detail = await getTitle(type, id, { signal });
+  } catch (error) {
+    if (error.name === "AbortError") return;
+    setTitle("No encontrado — PelisVidHD");
+    app.innerHTML = `<div class="page">${errorBox(error)}</div>`;
+    bindRetry();
+    return;
+  }
+  setTitle(`${detail.title}${detail.year ? ` (${detail.year})` : ""} — Ver ${typeLabel(type).toLowerCase()} en PelisVidHD`);
+  setPageBackdrop(detail.backdrop);
+  if (location.pathname !== detail.url) history.replaceState(null, "", `${detail.url}${location.search}${location.hash}`);
+
+  const isTv = type === "tv";
+  const runtime = formatRuntime(detail.runtime);
+  const saved = isFavorite(type, id);
+  app.innerHTML = `
+  <article>
+    <section class="detail-hero">
+      <div class="detail-backdrop">
+        ${detail.backdrop ? `<img src="${esc(detail.backdrop)}" srcset="${esc(detail.backdropSmall || detail.backdrop)} 780w, ${esc(detail.backdrop)} 1280w" sizes="100vw" alt="" fetchpriority="high" decoding="async">` : ""}
+      </div>
+      <div class="detail-inner">
+        <div class="detail-poster" style="view-transition-name:poster">${posterImg(detail, { eager: true })}</div>
+        <div class="detail-main">
+          <span class="hero-kicker">${icon(isTv ? "tv" : "film")} ${typeLabel(type)}</span>
+          <h1>${esc(detail.title)}</h1>
+          ${detail.tagline ? `<p class="tagline">“${esc(detail.tagline)}”</p>` : ""}
+          <div class="meta-line meta-pills">
+            ${detail.rating ? `<span class="rating">${icon("star-solid")}${detail.rating.toFixed(1)} <span style="color:var(--muted);font-weight:600">(${detail.voteCount.toLocaleString("es-ES")} votos)</span></span>` : ""}
+            ${detail.year ? `<span>${detail.year}</span>` : ""}
+            ${runtime ? `<span>${isTv ? `${runtime} por episodio` : runtime}</span>` : ""}
+            ${isTv && detail.seasonsCount ? `<span>${detail.seasonsCount} temporada${detail.seasonsCount > 1 ? "s" : ""} · ${detail.episodesCount || "—"} episodios</span>` : ""}
+            <span class="badge">HD</span>
+          </div>
+          <div class="genre-chips">
+            ${detail.genres.map((g) => `<a href="${catalogPath(type)}?genero=${g.id}">${esc(g.name)}</a>`).join("")}
+          </div>
+          <p class="detail-overview">${esc(detail.overview || "Sinopsis no disponible en TMDB para este título.")}</p>
+          <div class="detail-actions">
+            <a class="btn btn-primary" href="#reproductor">${icon("play")} Ver ahora</a>
+            ${detail.trailer ? `<a class="btn btn-ghost" href="#trailer">${icon("video")} Tráiler</a>` : ""}
+            <button class="btn btn-ghost ${saved ? "saved" : ""}" type="button" id="fav-btn" aria-pressed="${saved}">
+              ${icon(saved ? "check" : "bookmark")}<span>${saved ? "En mi lista" : "Mi lista"}</span>
+            </button>
+            <button class="btn btn-ghost" type="button" id="share-btn">${icon("share")} Compartir</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="detail-body">
+      <section class="section" id="reproductor" aria-label="Reproductor">
+        <h2>${icon("monitor-play")} Reproductor</h2>
+        <div id="player-zone"></div>
+      </section>
+
+      ${isTv ? `
+      <section class="section" id="episodios" aria-label="Temporadas y episodios">
+        <h2>${icon("layers")} Temporadas y episodios</h2>
+        <div id="seasons-zone"></div>
+      </section>` : ""}
+
+      ${detail.trailer ? `
+      <section class="section" id="trailer" aria-label="Tráiler">
+        <h2>${icon("video")} Tráiler oficial</h2>
+        <div class="trailer-shell" id="trailer-shell">
+          <button class="player-facade" type="button" id="trailer-play" aria-label="Reproducir tráiler de ${esc(detail.title)}">
+            <img src="https://i.ytimg.com/vi/${esc(detail.trailer.key)}/hqdefault.jpg" alt="" loading="lazy" decoding="async">
+            <span class="play-big">${icon("play")}</span>
+            <span class="facade-label">${esc(detail.trailer.name || "Ver tráiler")}</span>
+          </button>
+        </div>
+      </section>` : ""}
+
+      ${detail.cast.length ? `
+      <section class="section" aria-label="Reparto">
+        <h2>${icon("users")} Reparto principal</h2>
+        <div class="cast-rail">
+          ${detail.cast.map((p) => `
+            <div class="cast-card">
+              ${p.profile ? `<img src="${esc(p.profile)}" alt="${esc(p.name)}" width="185" height="278" loading="lazy" decoding="async">` : `<span class="poster-fallback">${icon("users")}</span>`}
+              <strong>${esc(p.name)}</strong>
+              ${p.character ? `<span>${esc(p.character)}</span>` : ""}
+            </div>`).join("")}
+        </div>
+      </section>` : ""}
+
+      <section class="section" aria-label="Información">
+        <h2>${icon("info-circle")} Información</h2>
+        <dl class="facts">
+          <div class="fact"><dt>Título original</dt><dd>${esc(detail.originalTitle)}</dd></div>
+          <div class="fact"><dt>${isTv ? "Primera emisión" : "Estreno"}</dt><dd>${formatDate(detail.releaseDate)}</dd></div>
+          ${detail.directors.length ? `<div class="fact"><dt>Dirección</dt><dd>${esc(detail.directors.join(", "))}</dd></div>` : ""}
+          ${detail.creators.length ? `<div class="fact"><dt>Creación</dt><dd>${esc(detail.creators.join(", "))}</dd></div>` : ""}
+          ${detail.status ? `<div class="fact"><dt>Estado</dt><dd>${esc(detail.status)}</dd></div>` : ""}
+          <div class="fact"><dt>Idioma original</dt><dd>${esc((detail.originalLanguage || "—").toUpperCase())}</dd></div>
+          ${detail.imdbId ? `<div class="fact"><dt>IMDb</dt><dd><a href="https://www.imdb.com/title/${esc(detail.imdbId)}/" target="_blank" rel="noopener noreferrer">${esc(detail.imdbId)}</a></dd></div>` : ""}
+        </dl>
+      </section>
+
+      ${railSection({ title: "Recomendadas para ti", iconName: "sparkles", items: detail.recommendations })}
+      ${railSection({ title: "Títulos similares", iconName: "layout-grid", items: detail.similar })}
+    </div>
+  </article>`;
+
+  rememberCardTitle(detail);
+  document.getElementById("fav-btn").addEventListener("click", () => {
+    const nowSaved = toggleFavorite(detail);
+    syncFavoriteButtons(detail);
+    toast(nowSaved ? "Añadido a tu lista" : "Quitado de tu lista", {
+      actionLabel: "Deshacer",
+      onAction: () => { toggleFavorite(detail); syncFavoriteButtons(detail); },
+    });
+  });
+  document.getElementById("share-btn").addEventListener("click", async () => {
+    const shareData = { title: `${detail.title} — PelisVidHD`, text: detail.overview?.slice(0, 140) || detail.title, url: location.href };
+    try {
+      if (navigator.share) await navigator.share(shareData);
+      else { await navigator.clipboard.writeText(location.href); toast("Enlace copiado"); }
+    } catch { /* el usuario canceló */ }
+  });
+  document.getElementById("trailer-play")?.addEventListener("click", () => {
+    document.getElementById("trailer-shell").innerHTML =
+      `<iframe src="https://www.youtube-nocookie.com/embed/${esc(detail.trailer.key)}?autoplay=1&rel=0" title="Tráiler de ${esc(detail.title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+  });
+
+  bindRails(app);
+  const player = createPlayer(detail, signal);
+  if (isTv) {
+    const season = Math.max(0, Number(params.get("temporada")) || detail.seasons[0]?.seasonNumber || 1);
+    const episode = Math.max(1, Number(params.get("episodio")) || 1);
+    await player.setEpisode(season, episode, { scroll: false });
+    renderSeasons(detail, player, signal);
+  } else {
+    await player.loadSources();
+  }
+  if (location.hash === "#reproductor") {
+    document.getElementById("reproductor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+
+/* ---------------- Reproductor ---------------- */
+function createPlayer(detail, signal) {
+  const zone = document.getElementById("player-zone");
+  let season = 1;
+  let episode = 1;
+  let sources = [];
+  let selected = null;
+  let selectedLanguage = null;
+  let loadingSourceId = null;
+  let playToken = 0;
+  let hlsInstance = null;
+
+  zone.innerHTML = `
+    <div class="player-toolbar">
+      <button class="btn btn-ghost" type="button" id="theater-toggle" aria-pressed="false">${icon("monitor-play")}<span>Modo teatro</span></button>
+      <button class="btn btn-ghost" type="button" id="next-episode" hidden>${icon("chevron-right")}<span>Siguiente episodio</span></button>
+    </div>
+    <div class="player-shell" id="player-shell"></div>
+    <div class="source-panel" id="source-panel" aria-live="polite"></div>
+    <p class="player-note">Si un servidor no carga, prueba con otro idioma o servidor. PelisVidHD no aloja los videos: reproduce los enlaces que administras en Supabase.</p>`;
+  const shell = zone.querySelector("#player-shell");
+  const panel = zone.querySelector("#source-panel");
+  const theaterBtn = zone.querySelector("#theater-toggle");
+  const nextBtn = zone.querySelector("#next-episode");
+  let nextEpisode = null;
+  theaterBtn.addEventListener("click", () => {
+    const active = document.body.classList.toggle("theater-mode");
+    theaterBtn.classList.toggle("saved", active);
+    theaterBtn.setAttribute("aria-pressed", String(active));
+    theaterBtn.querySelector("span").textContent = active ? "Salir del teatro" : "Modo teatro";
+    document.getElementById("reproductor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  nextBtn.addEventListener("click", async () => {
+    if (!nextEpisode) return;
+    await api.setEpisode(nextEpisode.season, nextEpisode.episode);
+    toast(`Temporada ${nextEpisode.season} · Episodio ${nextEpisode.episode}`);
+  });
+
+  function facade() {
+    playToken++;
+    loadingSourceId = null;
+    destroyHls();
+    const label = detail.type === "tv"
+      ? `${detail.title} · Temporada ${season}, episodio ${episode}`
+      : detail.title;
+    shell.innerHTML = `
+      <button class="player-facade" type="button" id="player-play" aria-label="Reproducir ${esc(label)}">
+        ${detail.backdrop ? `<img src="${esc(detail.backdrop)}" alt="" decoding="async">` : ""}
+        <span class="play-big">${icon("play")}</span>
+        <span class="facade-label">${esc(label)}${selected ? ` · ${esc(selected.server)} · ${esc(selected.language)}` : ""}</span>
+      </button>`;
+    shell.querySelector("#player-play").addEventListener("click", play);
+  }
+
+  function showPlayerSpinner() {
+    shell.querySelector(".player-loading")?.remove();
+    shell.insertAdjacentHTML("beforeend", `
+      <div class="player-loading" role="status" aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <span>Cargando servidor…</span>
+      </div>`);
+  }
+
+  function hidePlayerSpinner(token) {
+    if (token !== playToken || loadingSourceId === null) return;
+    loadingSourceId = null;
+    shell.querySelector(".player-loading")?.remove();
+    renderPanel();
+  }
+
+  function destroyHls() {
+    if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
+  }
+
+  async function play() {
+    if (!selected) return;
+    const token = ++playToken;
+    loadingSourceId = selected.id;
+    renderPanel();
+    saveContinue(detail, detail.type === "tv" ? season : null, detail.type === "tv" ? episode : null);
+    const url = selected.url;
+    const isHls = selected.sourceType === "hls" || /\.m3u8(\?|$)/i.test(url);
+    const isDirect = selected.sourceType === "direct" || /\.(mp4|webm|mov)(\?|$)/i.test(url);
+    if (isHls || isDirect) {
+      shell.innerHTML = `<video controls autoplay playsinline ${detail.backdrop ? `poster="${esc(detail.backdrop)}"` : ""} aria-label="${esc(detail.title)}"></video>`;
+      showPlayerSpinner();
+      const video = shell.querySelector("video");
+      const done = () => hidePlayerSpinner(token);
+      let lastProgressSave = 0;
+      video.addEventListener("loadedmetadata", () => {
+        const saved = getContinue().find((i) => i.type === detail.type && i.id === detail.id
+          && (detail.type !== "tv" || (i.season === season && i.episode === episode)));
+        if (saved?.progressSeconds > 10 && saved.progressPct < 95
+          && saved.progressSeconds < video.duration - 15) {
+          video.currentTime = saved.progressSeconds;
+          toast("Continuando donde ibas");
+        }
+      }, { once: true });
+      video.addEventListener("timeupdate", () => {
+        if (!video.duration || Date.now() - lastProgressSave < 5000) return;
+        lastProgressSave = Date.now();
+        saveContinue(detail, detail.type === "tv" ? season : null, detail.type === "tv" ? episode : null, {
+          pct: (video.currentTime / video.duration) * 100,
+          seconds: video.currentTime,
+          duration: video.duration,
+        });
+      });
+      video.addEventListener("ended", () => {
+        saveContinue(detail, detail.type === "tv" ? season : null, detail.type === "tv" ? episode : null, {
+          pct: 100, seconds: video.duration || null, duration: video.duration || null,
+        });
+        if (nextEpisode) {
+          toast("Episodio terminado", {
+            actionLabel: "Siguiente episodio",
+            onAction: () => api.setEpisode(nextEpisode.season, nextEpisode.episode),
+          });
+        }
+      });
+      video.addEventListener("canplay", done, { once: true });
+      video.addEventListener("playing", done, { once: true });
+      video.addEventListener("error", done, { once: true });
+      setTimeout(done, 20000);
+      if (isHls && !video.canPlayType("application/vnd.apple.mpegurl")) {
+        try {
+          await loadHlsJs();
+          if (token !== playToken) return;
+          if (window.Hls?.isSupported()) {
+            hlsInstance = new window.Hls();
+            hlsInstance.on(window.Hls.Events.MANIFEST_PARSED, () => {
+              video.play().catch(() => {});
+            });
+            hlsInstance.on(window.Hls.Events.ERROR, (_event, data) => {
+              if (data?.fatal) done();
+            });
+            hlsInstance.loadSource(url);
+            hlsInstance.attachMedia(video);
+            return;
+          }
+        } catch { /* cae al src directo */ }
+      }
+      video.src = url;
+      video.play().catch(() => {});
+      return;
+    }
+    shell.innerHTML = `<iframe src="${esc(url)}" title="Reproductor de ${esc(detail.title)} en ${esc(selected.server)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+    showPlayerSpinner();
+    const iframe = shell.querySelector("iframe");
+    iframe.addEventListener("load", () => hidePlayerSpinner(token), { once: true });
+    setTimeout(() => hidePlayerSpinner(token), 20000);
+  }
+
+  function renderPanel() {
+    if (!sources.length) {
+      panel.innerHTML = `
+        <div class="no-sources">${icon("database")}
+          <div><strong>Todavía no hay servidores para este ${detail.type === "tv" ? "episodio" : "título"}.</strong><br>
+          Añade una fila en la tabla <code>playback_sources</code> de Supabase con <code>tmdb_id = ${detail.id}</code>${detail.type === "tv" ? `, <code>season_number = ${season}</code> y <code>episode_number = ${episode}</code>` : ""} y aparecerá aquí automáticamente.</div>
+        </div>`;
+      return;
+    }
+    const languages = [...new Map(sources.map((s) => [s.languageCode, s.language])).entries()];
+    if (!languages.some(([code]) => code === selectedLanguage)) {
+      selectedLanguage = selected?.languageCode || languages[0][0];
+    }
+    const languageSources = sources.filter((s) => s.languageCode === selectedLanguage);
+    panel.innerHTML = `
+      <div class="source-picker">
+        <div class="source-row">
+          <h3>${icon("globe")} Idiomas</h3>
+          <div class="horizontal-list" role="listbox" aria-label="Idiomas disponibles">
+            ${languages.map(([code, label]) => {
+              const count = sources.filter((s) => s.languageCode === code).length;
+              const active = code === selectedLanguage;
+              return `
+                <button type="button" class="language-btn ${active ? "active" : ""}" data-language="${esc(code)}" role="option" aria-selected="${active}">
+                  <span>${esc(label)}</span>
+                  <small>(${count})</small>
+                </button>`;
+            }).join("")}
+          </div>
+        </div>
+        <div class="source-row">
+          <h3>${icon("server")} Servidores</h3>
+          <div class="horizontal-list" role="listbox" aria-label="Servidores disponibles">
+            ${languageSources.map((s) => {
+              const active = selected?.id === s.id;
+              const loading = String(loadingSourceId) === String(s.id);
+              return `
+                <button type="button" class="server-btn ${active ? "active" : ""} ${loading ? "loading" : ""}" data-source="${esc(s.id)}" role="option" aria-selected="${active}" aria-busy="${loading}">
+                  ${loading ? `<span class="spinner spinner-small" aria-hidden="true"></span>` : icon("server")}
+                  <span class="server-name">${esc(s.server)}</span>
+                  ${s.quality ? `<small>${esc(s.quality)}</small>` : ""}
+                </button>`;
+            }).join("")}
+          </div>
+        </div>
+      </div>`;
+    panel.querySelectorAll("[data-language]").forEach((btn) => btn.addEventListener("click", () => {
+      selectedLanguage = btn.dataset.language;
+      savePlaybackPrefs({ languageCode: selectedLanguage });
+      if (selected?.languageCode !== selectedLanguage) {
+        selected = sources.find((s) => s.languageCode === selectedLanguage) || selected;
+        facade();
+      }
+      renderPanel();
+    }));
+    panel.querySelectorAll("[data-source]").forEach((btn) => btn.addEventListener("click", () => {
+      selected = sources.find((s) => String(s.id) === btn.dataset.source);
+      selectedLanguage = selected?.languageCode || selectedLanguage;
+      if (selected) savePlaybackPrefs({ languageCode: selectedLanguage, serverName: selected.server });
+      play();
+    }));
+  }
+
+  async function loadSources() {
+    loadingSourceId = null;
+    panel.innerHTML = `<p class="sources-loading"><span class="spinner spinner-small" aria-hidden="true"></span> Buscando servidores…</p>`;
+    facade();
+    try {
+      const data = await getSources({ type: detail.type, id: detail.id, season, episode }, { signal });
+      sources = data.sources;
+      const prefs = getPlaybackPrefs();
+      selected = sources.find((s) => s.languageCode === prefs.languageCode && s.server === prefs.serverName)
+        || sources.find((s) => s.languageCode === prefs.languageCode)
+        || sources.find((s) => s.server === prefs.serverName)
+        || sources[0] || null;
+      selectedLanguage = selected?.languageCode || null;
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      sources = [];
+      selected = null;
+      selectedLanguage = null;
+      panel.innerHTML = errorBox(error);
+      bindRetry();
+      facade();
+      return;
+    }
+    renderPanel();
+    facade();
+  }
+
+  const api = {
+    loadSources,
+    setNext(next) {
+      nextEpisode = next;
+      nextBtn.hidden = !next;
+      if (next) nextBtn.querySelector("span").textContent = `Siguiente: T${next.season} E${next.episode}`;
+    },
+    async setEpisode(nextSeason, nextEpisode, { scroll = true } = {}) {
+      season = nextSeason;
+      episode = nextEpisode;
+      const query = new URLSearchParams(location.search);
+      query.set("temporada", String(season));
+      query.set("episodio", String(episode));
+      history.replaceState(null, "", `${location.pathname}?${query}${location.hash}`);
+      await loadSources();
+      window.dispatchEvent(new CustomEvent("pelisvidhd:episode", { detail: { season, episode } }));
+      if (scroll) document.getElementById("reproductor")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    },
+    get season() { return season; },
+    get episode() { return episode; },
+  };
+  return api;
+}
+
+let hlsLoading = null;
+function loadHlsJs() {
+  if (window.Hls) return Promise.resolve();
+  if (!hlsLoading) {
+    hlsLoading = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js";
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.appendChild(script);
+    });
+  }
+  return hlsLoading;
+}
+
+/* ---------------- Temporadas ---------------- */
+async function renderSeasons(detail, player, signal) {
+  const zone = document.getElementById("seasons-zone");
+  if (!zone) return;
+  if (!detail.seasons.length) {
+    zone.innerHTML = `<div class="empty">${icon("layers")}<h2>Sin temporadas en TMDB</h2><p>TMDB todavía no registra temporadas para esta serie.</p></div>`;
+    return;
+  }
+  zone.innerHTML = `
+    <div class="season-tabs" role="tablist" aria-label="Temporadas">
+      ${detail.seasons.map((s) => `
+        <button type="button" role="tab" class="chip ${s.seasonNumber === player.season ? "active" : ""}" data-season="${s.seasonNumber}" aria-selected="${s.seasonNumber === player.season}">
+          ${esc(s.name || `Temporada ${s.seasonNumber}`)} <small style="opacity:.75">${s.episodeCount} ep.</small>
+        </button>`).join("")}
+    </div>
+    <div id="episodes-zone">${skeletonGrid(4)}</div>`;
+
+  async function loadSeason(seasonNumber) {
+    const episodesZone = document.getElementById("episodes-zone");
+    episodesZone.innerHTML = skeletonGrid(4);
+    zone.querySelectorAll("[data-season]").forEach((btn) => {
+      const active = Number(btn.dataset.season) === seasonNumber;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+    try {
+      const season = await getSeason(detail.id, seasonNumber, { signal });
+      if (!season.episodes.length) {
+        episodesZone.innerHTML = `<div class="empty">${icon("tv")}<h2>Sin episodios</h2><p>Esta temporada todavía no tiene episodios registrados.</p></div>`;
+        return;
+      }
+      episodesZone.innerHTML = `<div class="episode-grid">
+        ${season.episodes.map((e) => `
+          <button type="button" class="episode ${seasonNumber === player.season && e.episodeNumber === player.episode ? "active" : ""}" data-episode="${e.episodeNumber}" aria-label="Ver episodio ${e.episodeNumber}: ${esc(e.name)}">
+            <span class="episode-still">
+              ${e.still ? `<img src="${esc(e.still)}" alt="" loading="lazy" decoding="async">` : `<span class="poster-fallback">${icon("tv")}</span>`}
+              <span class="episode-num">E${e.episodeNumber}</span>
+            </span>
+            <span class="episode-info">
+              <h3>${esc(e.name)}</h3>
+              <p>${esc(e.overview || "Sin descripción disponible.")}</p>
+              <span class="episode-meta">
+                ${e.airDate ? `<span>${formatDate(e.airDate)}</span>` : ""}
+                ${e.runtime ? `<span>${e.runtime} min</span>` : ""}
+                ${e.rating ? `<span>★ ${e.rating.toFixed(1)}</span>` : ""}
+              </span>
+            </span>
+          </button>`).join("")}
+      </div>`;
+      const currentIndex = season.episodes.findIndex((e) => e.episodeNumber === player.episode);
+      if (seasonNumber === player.season) {
+        if (currentIndex >= 0 && currentIndex < season.episodes.length - 1) {
+          player.setNext({ season: seasonNumber, episode: season.episodes[currentIndex + 1].episodeNumber });
+        } else {
+          const nextSeason = detail.seasons.find((s) => s.seasonNumber > seasonNumber && s.episodeCount > 0);
+          player.setNext(nextSeason ? { season: nextSeason.seasonNumber, episode: 1 } : null);
+        }
+      }
+      episodesZone.querySelectorAll("[data-episode]").forEach((btn) => btn.addEventListener("click", async () => {
+        episodesZone.querySelectorAll(".episode").forEach((el) => el.classList.remove("active"));
+        btn.classList.add("active");
+        await player.setEpisode(seasonNumber, Number(btn.dataset.episode));
+      }));
+    } catch (error) {
+      if (error.name === "AbortError") return;
+      episodesZone.innerHTML = errorBox(error);
+      bindRetry();
+    }
+  }
+
+  zone.querySelectorAll("[data-season]").forEach((btn) => btn.addEventListener("click", () => loadSeason(Number(btn.dataset.season))));
+  window.addEventListener("pelisvidhd:episode", (event) => {
+    if (!document.getElementById("seasons-zone")) return;
+    if (event.detail.season !== player.season) return;
+    const activeSeasonBtn = zone.querySelector("[data-season].active");
+    if (Number(activeSeasonBtn?.dataset.season) !== event.detail.season) {
+      loadSeason(event.detail.season);
+    } else {
+      zone.querySelectorAll("[data-episode]").forEach((btn) => {
+        btn.classList.toggle("active", Number(btn.dataset.episode) === event.detail.episode);
+      });
+      loadSeason(event.detail.season);
+    }
+  });
+  await loadSeason(player.season);
+}
+
+/* ---------------- Mi lista / 404 ---------------- */
+function viewMyList() {
+  setTitle("Mi lista — PelisVidHD");
+  const favorites = getFavorites().filter((t) => t.hasSources);
+  const continueItems = getContinue().filter((t) => t.hasSources);
+  app.innerHTML = `
+  <div class="page">
+    <div class="page-head">
+      <h1>Mi lista</h1>
+      <p>Se guarda en este navegador, sin cuentas. Tus títulos y tu progreso quedan aquí aunque cierres la pestaña.</p>
+    </div>
+    ${continueItems.length ? railSection({ title: "Seguir viendo", iconName: "history", items: continueItems, progress: true, wide: true }) : ""}
+    ${favorites.length
+      ? `<div class="grid" style="margin-top:18px">${favorites.map((t) => card(t)).join("")}</div>`
+      : `<div class="empty">${icon("bookmark")}<h2>Tu lista está vacía</h2><p>Entra a cualquier película o serie y pulsa “Mi lista” para guardarla aquí.</p><a class="btn btn-primary" href="/peliculas">${icon("film")} Explorar películas</a></div>`}
+  </div>`;
+  bindRails(app);
+}
+
+function viewNotFound() {
+  setTitle("Página no encontrada — PelisVidHD");
+  app.innerHTML = `
+  <div class="page">
+    <div class="empty" style="margin-top:40px">
+      ${icon("circle-alert")}
+      <h2>Esta página no existe</h2>
+      <p>El enlace puede estar roto o el título ya no está disponible.</p>
+      <a class="btn btn-primary" href="/">${icon("home")} Volver al inicio</a>
+    </div>
+  </div>`;
+}
+
+/* ---------------- Router ---------------- */
+function navigate(path) {
+  if (path === `${location.pathname}${location.search}`) return;
+  history.pushState(null, "", path);
+  if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    document.startViewTransition(async () => { await router(); });
+  } else {
+    router();
+  }
+}
+
+async function router(force = false) {
+  routeController?.abort();
+  routeController = new AbortController();
+  const { signal } = routeController;
+  clearInterval(heroTimer);
+  document.body.classList.remove("theater-mode", "filters-open-body");
+  hideSuggestions();
+  closeSpotlight();
+  closeMenu();
+  closeMobileSearch();
+  updateNav();
+  const path = location.pathname.length > 1 ? location.pathname.replace(/\/+$/, "") : "/";
+  const params = new URLSearchParams(location.search);
+  if (!force && !location.hash) window.scrollTo({ top: 0 });
+
+  const detailMatch = path.match(/^\/(pelicula|serie)\/(\d+)(?:-[^/]*)?$/);
+  if (path === "/") await viewHome(signal);
+  else if (path === "/peliculas") await viewCatalog("movie", params, signal);
+  else if (path === "/series") await viewCatalog("tv", params, signal);
+  else if (path === "/buscar") await viewSearch(params, signal);
+  else if (path === "/mi-lista") viewMyList();
+  else if (detailMatch) await viewDetail(detailMatch[1] === "serie" ? "tv" : "movie", Number(detailMatch[2]), params, signal);
+  else viewNotFound();
+  updateNav();
+}
+
+document.addEventListener("click", (event) => {
+  const favBtn = event.target.closest("[data-card-fav]");
+  if (favBtn) {
+    event.preventDefault();
+    const title = cardTitles.get(favBtn.dataset.cardFav);
+    if (!title) return;
+    const nowSaved = toggleFavorite(title);
+    syncFavoriteButtons(title);
+    toast(nowSaved ? "Añadido a tu lista" : "Quitado de tu lista", {
+      actionLabel: "Deshacer",
+      onAction: () => { toggleFavorite(title); syncFavoriteButtons(title); },
+    });
+    return;
+  }
+  const removeBtn = event.target.closest("[data-continue-remove]");
+  if (removeBtn) {
+    event.preventDefault();
+    const [type, idText] = removeBtn.dataset.continueRemove.split(":");
+    const id = Number(idText);
+    const previous = getContinue().find((i) => i.type === type && i.id === id);
+    const cardEl = removeBtn.closest(".continue-card");
+    const parent = cardEl?.parentElement;
+    const nextSibling = cardEl?.nextSibling;
+    const section = cardEl?.closest(".row-section");
+    removeContinue(type, id);
+    cardEl?.remove();
+    if (section && !section.querySelector(".continue-card")) section.hidden = true;
+    toast("Quitado de Seguir viendo", {
+      actionLabel: "Deshacer",
+      onAction: () => {
+        if (previous) {
+          const items = getContinue().filter((i) => !(i.type === type && i.id === id));
+          items.unshift(previous);
+          store.write("pelisvidhd:continue", items.slice(0, 30));
+        }
+        if (section) section.hidden = false;
+        if (cardEl && parent) parent.insertBefore(cardEl, nextSibling);
+        bindRails(app);
+      },
+    });
+    return;
+  }
+  const link = event.target.closest("a[href]");
+  const poster = link?.querySelector(".card-poster");
+  if (poster && /\/(pelicula|serie)\//.test(link.getAttribute("href") || "")) {
+    document.querySelectorAll(".card-poster").forEach((el) => { el.style.viewTransitionName = ""; });
+    poster.style.viewTransitionName = "poster";
+  }
+  if (!link) return;
+  const url = new URL(link.href, location.href);
+  if (url.origin !== location.origin) return;
+  if (link.target === "_blank" || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (url.pathname === location.pathname && url.hash) {
+    event.preventDefault();
+    document.querySelector(url.hash)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    history.replaceState(null, "", url.hash);
+    return;
+  }
+  event.preventDefault();
+  navigate(`${url.pathname}${url.search}${url.hash}`);
+});
+window.addEventListener("popstate", () => router());
+
+/* ---------------- Buscador Spotlight ---------------- */
+let spotlightTimer = null;
+let spotlightController = null;
+let spotlightDiscover = null;
+let lastFocusedBeforeSpotlight = null;
+
+function hideSuggestions() {
+  suggestionsBox.hidden = true;
+  suggestionsBox.innerHTML = "";
+}
+
+function spotlightCard(t) {
+  rememberCardTitle(t);
+  return `
+    <a class="spotlight-result" href="${esc(t.url)}">
+      <span class="spotlight-media">
+        ${t.backdropSmall || t.backdrop
+          ? `<img src="${esc(t.backdropSmall || t.backdrop)}" alt="" loading="lazy" decoding="async">`
+          : posterImg(t)}
+        <span class="spotlight-play">${icon("play")}</span>
+      </span>
+      <span class="spotlight-info">
+        <strong>${esc(t.title)}</strong>
+        <small>${typeLabel(t.type)}${t.year ? ` · ${t.year}` : ""}${t.rating ? ` · ★ ${t.rating.toFixed(1)}` : ""}</small>
+      </span>
+    </a>`;
+}
+
+async function renderSpotlightHome() {
+  const historyItems = getSearchHistory();
+  spotlightResults.innerHTML = `
+    ${historyItems.length ? `
+      <div class="spotlight-block">
+        <div class="spotlight-block-head"><strong>Búsquedas recientes</strong>
+          <button type="button" id="spotlight-clear-history">Borrar</button></div>
+        <div class="spotlight-chips">
+          ${historyItems.map((q) => `<button type="button" data-spotlight-query="${esc(q)}">${icon("history")}${esc(q)}</button>`).join("")}
+        </div>
+      </div>` : ""}
+    <div class="spotlight-block">
+      <div class="spotlight-block-head"><strong>Para descubrir</strong></div>
+      <div class="spotlight-grid" id="spotlight-discover"><p class="spotlight-empty">Cargando catálogo…</p></div>
+    </div>`;
+  spotlightResults.querySelector("#spotlight-clear-history")?.addEventListener("click", () => {
+    store.write("pelisvidhd:search-history", []);
+    renderSpotlightHome();
+  });
+  spotlightResults.querySelectorAll("[data-spotlight-query]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      spotlightInput.value = btn.dataset.spotlightQuery;
+      runSpotlightSearch();
+    });
+  });
+  try {
+    if (!spotlightDiscover) {
+      const home = await getHome();
+      spotlightDiscover = (home.trending.length ? home.trending : home.available).slice(0, 6);
+    }
+    const box = document.getElementById("spotlight-discover");
+    if (box && !spotlightInput.value.trim()) {
+      box.innerHTML = spotlightDiscover.length
+        ? spotlightDiscover.map(spotlightCard).join("")
+        : `<p class="spotlight-empty">Todavía no hay títulos en el catálogo.</p>`;
+    }
+  } catch {
+    const box = document.getElementById("spotlight-discover");
+    if (box) box.innerHTML = `<p class="spotlight-empty">No se pudo cargar el catálogo.</p>`;
+  }
+}
+
+async function runSpotlightSearch() {
+  const query = spotlightInput.value.trim();
+  if (query.length < 2) {
+    renderSpotlightHome();
+    return;
+  }
+  spotlightResults.innerHTML = `<p class="spotlight-empty"><span class="spinner spinner-small"></span> Buscando “${esc(query)}”…</p>`;
+  spotlightController?.abort();
+  spotlightController = new AbortController();
+  try {
+    const data = await searchTitles(
+      { q: query, type: "all", page: 1 },
+      { signal: spotlightController.signal },
+    );
+    if (spotlightInput.value.trim() !== query) return;
+    const items = data.results.slice(0, 8);
+    spotlightResults.innerHTML = items.length ? `
+      <div class="spotlight-grid">${items.map(spotlightCard).join("")}</div>
+      <a class="spotlight-all" href="/buscar?q=${encodeURIComponent(query)}">
+        Ver todos los resultados <span>${data.totalResults.toLocaleString("es-ES")}</span>
+      </a>` : `<p class="spotlight-empty">Sin resultados para “${esc(query)}” en el catálogo disponible.</p>`;
+  } catch (error) {
+    if (error.name !== "AbortError") {
+      spotlightResults.innerHTML = `<p class="spotlight-empty">No se pudo buscar. Probá de nuevo.</p>`;
+    }
+  }
+}
+
+function openSpotlight(initial = "") {
+  lastFocusedBeforeSpotlight = document.activeElement;
+  closeMenu();
+  spotlight.hidden = false;
+  document.body.classList.add("spotlight-open");
+  requestAnimationFrame(() => spotlight.classList.add("show"));
+  spotlightInput.value = initial || searchInput.value || "";
+  if (spotlightInput.value.trim().length >= 2) runSpotlightSearch();
+  else renderSpotlightHome();
+  setTimeout(() => spotlightInput.focus({ preventScroll: true }), 40);
+}
+
+function closeSpotlight() {
+  if (!spotlight || spotlight.hidden) return;
+  spotlight.classList.remove("show");
+  document.body.classList.remove("spotlight-open");
+  setTimeout(() => { spotlight.hidden = true; }, 220);
+  lastFocusedBeforeSpotlight?.focus?.({ preventScroll: true });
+}
+
+searchInput.addEventListener("focus", () => openSpotlight(searchInput.value));
+searchInput.addEventListener("click", () => openSpotlight(searchInput.value));
+searchClear.addEventListener("click", () => {
+  searchInput.value = "";
+  searchClear.hidden = true;
+});
+searchForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  openSpotlight(searchInput.value);
+});
+spotlightInput.addEventListener("input", () => {
+  clearTimeout(spotlightTimer);
+  spotlightTimer = setTimeout(runSpotlightSearch, 240);
+});
+document.getElementById("spotlight-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const query = spotlightInput.value.trim();
+  if (query) saveSearchHistory(query);
+  closeSpotlight();
+  navigate(query ? `/buscar?q=${encodeURIComponent(query)}` : "/buscar");
+});
+document.getElementById("spotlight-close").addEventListener("click", closeSpotlight);
+document.getElementById("spotlight-backdrop").addEventListener("click", closeSpotlight);
+spotlightResults.addEventListener("click", (event) => {
+  if (event.target.closest("a[href]")) {
+    const query = spotlightInput.value.trim();
+    if (query) saveSearchHistory(query);
+    closeSpotlight();
+  }
+});
+
+/* ---------------- Menú lateral y buscador móvil ---------------- */
+function openMenu() {
+  sideMenu.classList.add("open");
+  sideMenu.setAttribute("aria-hidden", "false");
+  drawerBackdrop.hidden = false;
+  requestAnimationFrame(() => drawerBackdrop.classList.add("show"));
+  document.body.classList.add("menu-open");
+  menuOpenBtn.setAttribute("aria-expanded", "true");
+  menuCloseBtn.focus({ preventScroll: true });
+}
+
+function closeMenu({ restoreFocus = false } = {}) {
+  if (!sideMenu.classList.contains("open")) return;
+  sideMenu.classList.remove("open");
+  sideMenu.setAttribute("aria-hidden", "true");
+  drawerBackdrop.classList.remove("show");
+  setTimeout(() => { drawerBackdrop.hidden = true; }, 280);
+  document.body.classList.remove("menu-open");
+  menuOpenBtn.setAttribute("aria-expanded", "false");
+  if (restoreFocus) menuOpenBtn.focus({ preventScroll: true });
+}
+
+function closeMobileSearch() {
+  if (!document.body.classList.contains("search-open")) return;
+  document.body.classList.remove("search-open");
+  mobileSearchBtn.setAttribute("aria-expanded", "false");
+  mobileSearchBtn.setAttribute("aria-label", "Abrir buscador");
+  mobileSearchBtn.innerHTML = icon("search");
+  hideSuggestions();
+}
+
+function toggleMobileSearch() {
+  openSpotlight();
+}
+
+menuOpenBtn.addEventListener("click", openMenu);
+menuCloseBtn.addEventListener("click", () => closeMenu({ restoreFocus: true }));
+drawerBackdrop.addEventListener("click", () => closeMenu({ restoreFocus: true }));
+mobileSearchBtn.addEventListener("click", toggleMobileSearch);
+document.addEventListener("keydown", (event) => {
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")
+    || document.activeElement?.isContentEditable;
+  if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    event.preventDefault();
+    openSpotlight();
+    return;
+  }
+  if (event.key !== "Escape") return;
+  if (!spotlight.hidden) closeSpotlight();
+  else if (sideMenu.classList.contains("open")) closeMenu({ restoreFocus: true });
+  else {
+    document.querySelector(".filters.open")?.classList.remove("open");
+    const backdrop = document.getElementById("filters-backdrop");
+    if (backdrop) backdrop.hidden = true;
+    document.body.classList.remove("filters-open-body");
+    closeMobileSearch();
+  }
+});
+window.addEventListener("resize", () => {
+  if (window.innerWidth > 760) closeMobileSearch();
+}, { passive: true });
+
+/* ---------------- Arranque ---------------- */
+document.querySelectorAll("[data-icon]").forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
+searchClear.innerHTML = icon("close");
+function applyDensity(value) {
+  const density = value === "comfortable" ? "comfortable" : "compact";
+  document.documentElement.dataset.density = density;
+  store.write("pelisvidhd:density", density);
+  document.querySelectorAll("[data-density]").forEach((btn) => {
+    const active = btn.dataset.density === density;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+}
+applyDensity(store.read("pelisvidhd:density", "compact"));
+document.querySelectorAll("[data-density]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    applyDensity(btn.dataset.density);
+    toast(btn.dataset.density === "comfortable" ? "Densidad cómoda" : "Densidad compacta");
+    requestAnimationFrame(() => bindRails(app));
+  });
+});
+
+let installPrompt = null;
+const installBtn = document.getElementById("install-app");
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  installPrompt = event;
+  installBtn.hidden = false;
+});
+installBtn?.addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice.catch(() => null);
+  installPrompt = null;
+  installBtn.hidden = true;
+});
+window.addEventListener("appinstalled", () => {
+  installBtn.hidden = true;
+  toast("PelisVidHD instalada");
+});
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
+
+let scrollTicking = false;
+window.addEventListener("scroll", () => {
+  topbar.classList.toggle("scrolled", window.scrollY > 24);
+  if (scrollTicking) return;
+  scrollTicking = true;
+  requestAnimationFrame(() => {
+    scrollTicking = false;
+    const backdrop = document.querySelector(".detail-backdrop img");
+    if (backdrop && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      backdrop.style.transform = `translateY(${Math.min(window.scrollY * .16, 90)}px) scale(1.06)`;
+    }
+  });
+}, { passive: true });
+if (location.pathname === "/buscar") {
+  searchInput.value = new URLSearchParams(location.search).get("q") || "";
+  searchClear.hidden = !searchInput.value;
+}
+router();

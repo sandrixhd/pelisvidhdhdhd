@@ -681,3 +681,79 @@ body.theater-mode .player-shell{border-radius:14px}
   .spotlight-media{aspect-ratio:auto;height:100%;min-height:76px}
 }
 .section{scroll-margin-top:calc(var(--topbar-h) + 10px)}
+
+/* ---------- Header tipo imagen + backdrop de página v9 ---------- */
+.page-backdrop{position:fixed;inset:0;z-index:0;overflow:hidden;background:#000;pointer-events:none}
+.page-backdrop-img{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 20%;
+  opacity:0;transform:scale(1.04);transition:opacity .9s ease;
+}
+.page-backdrop-img.active{opacity:.42}
+.page-backdrop::after{
+  content:"";position:absolute;inset:0;
+  background:
+    linear-gradient(180deg,rgba(0,0,0,.28),rgba(0,0,0,.72) 42%,rgba(0,0,0,.94) 78%,#000),
+    radial-gradient(ellipse 90% 62% at 50% 24%,transparent,rgba(0,0,0,.58) 78%);
+}
+body::before{display:none}
+main,.footer{position:relative;z-index:1}
+.footer{background:rgba(0,0,0,.72)}
+.topbar{
+  top:0;left:0;right:0;transform:none;width:100%;height:68px;
+  padding:10px clamp(14px,3.5vw,38px);gap:10px;
+  background:transparent;border:0;border-radius:0;box-shadow:none;
+  animation:hero-item-in .5s cubic-bezier(.2,.8,.2,1) both;
+}
+.topbar.scrolled{height:60px;background:rgba(0,0,0,.78);border:0;box-shadow:0 14px 38px rgba(0,0,0,.42)}
+html[data-density="comfortable"] .topbar{height:74px}
+html[data-density="comfortable"] .topbar.scrolled{height:64px}
+.brand-logo-only{flex:none}
+.brand-play{
+  width:46px;height:46px;border-radius:0;background:transparent;box-shadow:none;
+  filter:drop-shadow(0 10px 22px rgba(0,0,0,.55));
+}
+.brand-play svg{width:46px;height:46px;margin:0}
+.brand:hover .brand-play{transform:translateY(-1px) scale(1.04);box-shadow:none}
+.topbar .menu-btn{margin-left:2px}
+.topbar-actions{margin-left:auto;display:flex;align-items:center;gap:18px}
+.topbar .icon-btn{width:42px;height:42px;color:#fff;text-shadow:0 2px 14px rgba(0,0,0,.8)}
+.topbar .icon-btn:hover{background:rgba(0,0,0,.34);border-color:transparent}
+.topbar .icon-btn .icon{width:27px;height:27px;filter:drop-shadow(0 2px 8px rgba(0,0,0,.8))}
+.topbar #menu-open .icon{width:25px;height:25px}
+.topbar #mobile-search-toggle{display:grid;margin-left:0}
+.topbar #mobile-search-toggle .icon{width:27px;height:27px;transform:none}
+.topbar-list.active{color:var(--accent)}
+.searchbox{display:none!important}
+:root{--topbar-h:68px}
+.hero-media::after{
+  background:
+    radial-gradient(ellipse 78% 68% at 50% 58%,rgba(0,0,0,.08),rgba(0,0,0,.62) 78%),
+    linear-gradient(0deg,rgba(0,0,0,.88) 2%,transparent 48%),
+    linear-gradient(180deg,rgba(0,0,0,.52),transparent 34%);
+}
+.detail-backdrop::after{
+  background:
+    linear-gradient(90deg,rgba(0,0,0,.88) 8%,rgba(0,0,0,.58) 52%,rgba(0,0,0,.18)),
+    linear-gradient(0deg,rgba(0,0,0,.92) 1%,transparent 48%),
+    linear-gradient(180deg,rgba(0,0,0,.48),transparent 32%);
+}
+@media (max-width:760px){
+  :root{--topbar-h:64px}
+  .topbar{top:0;width:100%;height:64px;padding:8px 14px;gap:6px}
+  .topbar.scrolled{height:58px}
+  html[data-density="comfortable"] .topbar{height:68px}
+  .brand-play,.brand-play svg{width:42px;height:42px}
+  .topbar-actions{gap:14px}
+  .topbar .icon-btn{width:40px;height:40px}
+  .topbar .icon-btn .icon,.topbar #mobile-search-toggle .icon{width:26px;height:26px}
+  .topbar #menu-open .icon{width:24px;height:24px}
+  /* Carrusel y contenido más abajo en celulares. */
+  .hero{min-height:82svh;align-items:flex-end}
+  .hero-content{padding-top:calc(var(--topbar-h) + 92px);padding-bottom:82px}
+  .hero-dots{bottom:34px}
+  /* Detalles de la película/serie más abajo antes del reproductor. */
+  .detail-hero{min-height:82svh;display:flex;align-items:flex-end}
+  .detail-inner{width:100%;padding-top:calc(var(--topbar-h) + 118px);padding-bottom:42px}
+  .detail-body{padding-top:26px}
+  .section{scroll-margin-top:calc(var(--topbar-h) + 18px)}
+}

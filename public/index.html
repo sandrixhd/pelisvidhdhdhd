@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#000000">
   <meta name="color-scheme" content="dark">
   <!--SEO-->
-  <link rel="icon" href="/assets/favicon.svg?v=20261224-8" type="image/svg+xml">
+  <link rel="icon" href="/assets/favicon.svg?v=20261224-9" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
@@ -15,32 +15,38 @@
   <meta name="apple-mobile-web-app-title" content="PelisVidHD">
   <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="preload" href="/assets/fonts/sora-latin.woff2?v=20261224-8" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/css/styles-v8.css?v=20261224-8">
-  <script type="module" src="/assets/js/app-v8.js?v=20261224-8"></script>
+  <link rel="preload" href="/assets/fonts/sora-latin.woff2?v=20261224-9" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/css/styles-v9.css?v=20261224-9">
+  <script type="module" src="/assets/js/app-v9.js?v=20261224-9"></script>
 </head>
 <body>
   <a class="skip-link" href="#app">Saltar al contenido</a>
+  <div class="page-backdrop" id="page-backdrop" aria-hidden="true">
+    <img class="page-backdrop-img active" alt="">
+    <img class="page-backdrop-img" alt="">
+  </div>
   <header class="topbar" id="topbar">
+    <a class="brand brand-logo-only" href="/" aria-label="PelisVidHD, inicio">
+      <span class="brand-mark brand-play" aria-hidden="true"><svg viewBox="0 0 48 48" focusable="false" aria-hidden="true"><path d="M11 5.5c0-2.8 3-4.5 5.4-3L39.6 17c2.7 1.7 2.7 5.6 0 7.3L16.4 38.8C14 40.3 11 38.6 11 35.8Z" fill="#f4203d" transform="rotate(8 24 24)"/><text x="15.5" y="31.5" fill="#fff" font-family="Sora,system-ui,sans-serif" font-size="21" font-weight="850" transform="rotate(8 24 24)">P</text></svg></span>
+    </a>
     <button class="icon-btn menu-btn" id="menu-open" type="button" aria-label="Abrir menú" aria-controls="side-menu" aria-expanded="false">
       <span data-icon="menu" aria-hidden="true"></span>
     </button>
-    <a class="brand" href="/" aria-label="PelisVidHD, inicio">
-      <span class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" focusable="false"><path d="M7 4.8v14.4c0 .9 1 1.5 1.8 1L20 13a1.2 1.2 0 0 0 0-2L8.8 3.8C8 3.3 7 3.9 7 4.8Z" fill="currentColor"/></svg>
-      </span>
-      <span class="brand-name">PelisVid<em>HD</em></span>
-    </a>
-    <form class="searchbox" id="search-form" role="search" autocomplete="off">
+    <form class="searchbox" id="search-form" role="search" autocomplete="off" hidden>
       <label class="sr-only" for="search-input">Buscar películas y series</label>
       <span class="search-icon" data-icon="search" aria-hidden="true"></span>
       <input id="search-input" name="q" type="search" placeholder="Buscar películas y series…" enterkeyhint="search">
       <button class="search-clear" id="search-clear" type="button" aria-label="Limpiar búsqueda" hidden></button>
       <div class="search-suggestions" id="search-suggestions" role="listbox" aria-label="Sugerencias" hidden></div>
     </form>
-    <button class="icon-btn mobile-search-btn" id="mobile-search-toggle" type="button" aria-label="Abrir buscador" aria-controls="search-form" aria-expanded="false">
-      <span data-icon="search" aria-hidden="true"></span>
-    </button>
+    <div class="topbar-actions">
+      <button class="icon-btn mobile-search-btn" id="mobile-search-toggle" type="button" aria-label="Abrir buscador" aria-expanded="false">
+        <span data-icon="search" aria-hidden="true"></span>
+      </button>
+      <a class="icon-btn topbar-list" href="/mi-lista" data-nav="/mi-lista" aria-label="Mi lista">
+        <span data-icon="bookmark" aria-hidden="true"></span>
+      </a>
+    </div>
   </header>
 
   <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>

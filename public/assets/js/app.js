@@ -20,6 +20,24 @@ const spotlightInput = document.getElementById("spotlight-input");
 const spotlightResults = document.getElementById("spotlight-results");
 const toastText = document.getElementById("toast-text");
 const toastAction = document.getElementById("toast-action");
+const pageBackdrop = document.getElementById("page-backdrop");
+let currentPageBackdrop = "";
+function setPageBackdrop(url) {
+  if (!pageBackdrop || !url || url === currentPageBackdrop) return;
+  currentPageBackdrop = url;
+  const layers = [...pageBackdrop.querySelectorAll(".page-backdrop-img")];
+  const active = layers.find((img) => img.classList.contains("active")) || layers[0];
+  const next = layers.find((img) => img !== active) || layers[1];
+  const reveal = () => {
+    next.classList.add("active");
+    active.classList.remove("active");
+    document.body.classList.add("has-page-backdrop");
+  };
+  next.onload = reveal;
+  next.onerror = () => {};
+  next.src = url;
+  if (next.complete && next.naturalWidth) reveal();
+}
 
 let routeController = null;
 let heroTimer = null;
@@ -346,6 +364,7 @@ function renderHero(featured) {
   const draw = () => {
     const t = featured[index];
     rememberCardTitle(t);
+    setPageBackdrop(t.backdrop);
     const saved = isFavorite(t.type, t.id);
     hero.innerHTML = `
       <div class="hero-media">
@@ -673,6 +692,7 @@ async function viewDetail(type, id, params, signal) {
     return;
   }
   setTitle(`${detail.title}${detail.year ? ` (${detail.year})` : ""} — Ver ${typeLabel(type).toLowerCase()} en PelisVidHD`);
+  setPageBackdrop(detail.backdrop);
   if (location.pathname !== detail.url) history.replaceState(null, "", `${detail.url}${location.search}${location.hash}`);
 
   const isTv = type === "tv";
