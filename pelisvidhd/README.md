@@ -1,0 +1,151 @@
+# PelisVidHD
+
+Plataforma de películas y series en **HTML, CSS y JavaScript** (sin frameworks),
+pensada para **Cloudflare Pages** con **Pages Functions** como backend ligero.
+
+- **TMDB** aporta catálogo, fichas, reparto, temporadas, episodios y tráilers.
+- **Supabase** guarda tus enlaces de reproducción por servidor e idioma.
+- **Iconaut** (MIT) va empaquetado localmente: cero peticiones a CDNs de iconos.
+- Ninguna clave llega al navegador: TMDB y Supabase se consultan desde las
+  Functions con variables de entorno.
+
+## Estructura
+
+```
+pelisvidhd/
+├── public/                  ← lo que sirve Cloudflare Pages (build output)
+│   ├── index.html           ← shell + huecos de SEO que rellena la Function
+│   ├── _routes.json         ← las Functions atienden todo menos /assets
+│   ├── _headers             ← caché y cabeceras de los estáticos
+│   ├── manifest.webmanifest
+│   └── assets/
+│       ├── css/styles.css
+│       └── js/  app.js (router + vistas) · api.js · icons.js (Iconaut)
+├── functions/
+│   ├── [[path]].js          ← router: /api/*, páginas con SEO, sitemap, robots
+│   └── _lib/  tmdb.js · supabase.js · seo.js · http.js
+├── supabase/schema.sql      ← tabla playback_sources + RLS (ejecutar una vez)
+├── tests/run.mjs            ← pruebas con TMDB/Supabase simulados
+├── wrangler.jsonc
+└── .dev.vars.example
+```
+
+## Puesta en marcha (15 minutos)
+
+### 1. Supabase
+
+1. Crea un proyecto en [supabase.com](https://supabase.com).
+2. **SQL Editor** → pega y ejecuta `supabase/schema.sql` completo.
+3. **Project Settings → API**: copia la **Project URL** y la clave
+   **anon** (o la **publishable** si tu proyecto usa claves nuevas).
+   Nunca uses la `service_role`: esta app no la necesita.
+4. Carga tus enlaces en **Table Editor → `playback_sources`** (ver abajo).
+
+### 2. TMDB
+
+1. Cuenta en [themoviedb.org](https://www.themoviedb.org) → **Settings → API**.
+2. Copia el **API Read Access Token** (el largo, tipo JWT).
+
+### 3. Cloudflare Pages
+
+Opción A, desde Git (recomendada):
+
+1. Sube esta carpeta a un repo de GitHub/GitLab.
+2. Cloudflare → **Workers & Pages → Create → Pages → Connect to Git**.
+3. Build command: *(vacío)* · Build output directory: `public`.
+4. **Settings → Environment variables** (Production y Preview):
+
+   | Variable | Valor |
+   |---|---|
+   | `TMDB_ACCESS_TOKEN` | token de lectura de TMDB |
+   | `SUPABASE_URL` | `https://tu-proyecto.supabase.co` |
+   | `SUPABASE_ANON_KEY` | clave anon (o `SUPABASE_PUBLISHABLE_KEY`) |
+   | `SITE_URL` | *(opcional)* `https://www.tudominio.com` |
+
+5. Vuelve a desplegar (Deployments → Retry deployment) para que tome las variables.
+
+Opción B, con Wrangler:
+
+```bash
+npm install
+npx wrangler login
+npx wrangler pages project create pelisvidhd
+npx wrangler pages secret put TMDB_ACCESS_TOKEN --project-name pelisvidhd
+npx wrangler pages secret put SUPABASE_URL --project-name pelisvidhd
+npx wrangler pages secret put SUPABASE_ANON_KEY --project-name pelisvidhd
+npm run deploy
+```
+
+### 4. Desarrollo local
+
+```bash
+cp .dev.vars.example .dev.vars   # completa tus claves
+npm install
+npm run dev                      # http://localhost:8788
+npm test                         # pruebas sin claves (mocks)
+```
+
+## Cómo cargar servidores en Supabase
+
+Cada fila de `playback_sources` es un servidor para un título (o episodio):
+
+| Columna | Ejemplo | Notas |
+|---|---|---|
+| `tmdb_id` | `550` | Sale de la URL: `/pelicula/550-…` o `/serie/1396-…` |
+| `media_type` | `movie` / `tv` | |
+| `season_number` | `1` | Solo series (películas: vacío) |
+| `episode_number` | `3` | Solo series |
+| `server_name` | `Servidor 1` | Nombre visible del botón |
+| `language_code` | `es-lat` | Agrupa los botones: `es-lat`, `es-es`, `sub`, `en`… |
+| `language_label` | `Latino` | Nombre visible del idioma |
+| `quality` | `HD` / `1080p` | Opcional |
+| `embed_url` | `https://…/embed/…` | Debe ser HTTPS |
+| `source_type` | `embed` | `embed` = iframe · `direct` = mp4/webm · `hls` = .m3u8 |
+| `priority` | `10` | Menor = aparece primero y es el preseleccionado |
+| `is_active` | `true` | Apaga un servidor sin borrarlo |
+
+En cuanto guardas la fila, el título muestra la insignia **Disponible**, entra
+en la fila «Disponibles para ver ahora» del inicio y en el sitemap.
+
+## Rutas
+
+| Ruta | Qué es |
+|---|---|
+| `/` | Inicio: destacado rotativo + filas |
+| `/peliculas`, `/series` | Catálogo con filtros (género, año, puntuación, orden) |
+| `/buscar?q=…&tipo=movie\|tv` | Buscador TMDB (con sugerencias en el header) |
+| `/pelicula/{id}-{slug}` | Ficha + reproductor |
+| `/serie/{id}-{slug}?temporada=1&episodio=2` | Ficha + episodios + reproductor |
+| `/mi-lista` | Favoritos y «seguir viendo» (localStorage) |
+| `/sitemap.xml`, `/robots.txt` | Dinámicos, con tu dominio |
+| `/api/health` | Comprueba si TMDB/Supabase están configurados (sin exponer claves) |
+
+## SEO y rendimiento
+
+- Las Functions inyectan en el HTML **title, meta description, canonical,
+  Open Graph, Twitter Cards y JSON-LD** (Movie/TVSeries + BreadcrumbList) por
+  título, con un resumen legible para rastreadores sin JavaScript.
+- Sitemap dinámico: rutas base + títulos con servidores en Supabase +
+  tendencias de TMDB.
+- Imágenes TMDB con `srcset`, `loading="lazy"` y dimensiones fijas (sin CLS);
+  tráiler y reproductor con fachada (no cargan hasta el clic).
+- Respuestas de API cacheadas en el borde de Cloudflare
+  (`s-maxage` + `stale-while-revalidate`).
+- HTML semántico, foco visible, `prefers-reduced-motion`, navegación móvil
+  inferior y objetivos táctiles amplios.
+
+## Seguridad
+
+- Claves solo en variables de entorno de Pages; el frontend habla con `/api/*`.
+- Supabase con RLS: la clave anon/publishable solo puede **leer** fuentes
+  activas. No hay políticas de escritura.
+- Cabeceras de seguridad + CSP en cada página; solo se aceptan URLs HTTPS
+  de reproducción y se validan en servidor y en la base de datos.
+
+## Notas
+
+- Idioma/región de TMDB: `TMDB_LANGUAGE=es-ES`, `TMDB_REGION=AR`
+  (en `wrangler.jsonc` o como variables de entorno).
+- HLS (`.m3u8`) se reproduce nativo en Safari y con hls.js cargado bajo
+  demanda en el resto de navegadores.
+- Atribución TMDB incluida en el pie, como pide su licencia.
