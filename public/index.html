@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#000000">
   <meta name="color-scheme" content="dark">
   <!--SEO-->
-  <link rel="icon" href="/assets/favicon.svg?v=20261224-9" type="image/svg+xml">
+  <link rel="icon" href="/assets/favicon.svg?v=20261224-10" type="image/svg+xml">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/assets/icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
@@ -15,9 +15,9 @@
   <meta name="apple-mobile-web-app-title" content="PelisVidHD">
   <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
   <link rel="dns-prefetch" href="https://image.tmdb.org">
-  <link rel="preload" href="/assets/fonts/sora-latin.woff2?v=20261224-9" as="font" type="font/woff2" crossorigin>
-  <link rel="stylesheet" href="/assets/css/styles-v9.css?v=20261224-9">
-  <script type="module" src="/assets/js/app-v9.js?v=20261224-9"></script>
+  <link rel="preload" href="/assets/fonts/sora-latin.woff2?v=20261224-10" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/css/styles-v10.css?v=20261224-10">
+  <script type="module" src="/assets/js/app-v10.js?v=20261224-10"></script>
 </head>
 <body>
   <a class="skip-link" href="#app">Saltar al contenido</a>
@@ -134,11 +134,10 @@
   </footer>
 
   <nav class="bottom-nav" aria-label="Navegación móvil">
-    <a href="/" data-nav="/"><span data-icon="home"></span>Inicio</a>
-    <a href="/peliculas" data-nav="/peliculas"><span data-icon="film"></span>Películas</a>
-    <a href="/series" data-nav="/series"><span data-icon="tv"></span>Series</a>
-    <a href="/buscar" data-nav="/buscar"><span data-icon="search"></span>Buscar</a>
-    <a href="/mi-lista" data-nav="/mi-lista"><span data-icon="bookmark"></span>Mi lista</a>
+    <a href="/" data-nav="/" aria-label="Inicio"><span data-icon="home"></span><span class="sr-only">Inicio</span></a>
+    <a href="/peliculas" data-nav="/peliculas" aria-label="Películas"><span data-icon="film"></span><span class="sr-only">Películas</span></a>
+    <a href="/series" data-nav="/series" aria-label="Series"><span data-icon="tv"></span><span class="sr-only">Series</span></a>
+    <a href="/buscar" data-nav="/buscar" aria-label="Buscar"><span data-icon="search"></span><span class="sr-only">Buscar</span></a>
   </nav>
 
   <div class="search-spotlight" id="search-spotlight" hidden>

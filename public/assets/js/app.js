@@ -105,6 +105,8 @@ function syncFavoriteButtons(title) {
     if (btn.classList.contains("card-fav")) {
       btn.innerHTML = icon(saved ? "check" : "bookmark");
       btn.setAttribute("aria-label", `${saved ? "Quitar de" : "Agregar a"} Mi lista: ${title.title}`);
+    } else if (btn.closest(".hero-actions")) {
+      btn.innerHTML = `${icon(saved ? "check" : "plus")}<span>${saved ? "En mi lista" : "Agregar a mi lista"}</span>`;
     } else {
       btn.innerHTML = `${icon(saved ? "check" : "bookmark")}<span>${saved ? "En mi lista" : "Mi lista"}</span>`;
     }
@@ -194,21 +196,20 @@ function continueCard(title) {
   const pct = Number.isFinite(title.progressPct) ? Math.max(0, Math.min(100, title.progressPct)) : null;
   return `
   <article class="continue-card">
-    <a class="continue-link" href="${esc(href)}" aria-label="Seguir viendo ${esc(title.title)}">
+    <a class="continue-link" href="${esc(href)}" aria-label="Continuar viendo ${esc(title.title)}">
       <span class="continue-media">
         ${title.backdropSmall || title.backdrop
           ? `<img src="${esc(title.backdropSmall || title.backdrop)}" alt="" loading="lazy" decoding="async">`
           : posterImg(title)}
-        <span class="continue-play">${icon("play")}</span>
+        <span class="continue-overlay">
+          <strong>${esc(title.title)}</strong>
+          <small>${title.season && title.episode ? `Temporada ${title.season} · Episodio ${title.episode}` : typeLabel(title.type)}${pct !== null ? ` · ${Math.round(pct)}%` : ""}</small>
+        </span>
         ${pct !== null ? `<span class="continue-progress"><span style="width:${pct}%"></span></span>` : ""}
-      </span>
-      <span class="continue-info">
-        <strong>${esc(title.title)}</strong>
-        <small>${title.season && title.episode ? `Temporada ${title.season} · Episodio ${title.episode}` : typeLabel(title.type)}${pct !== null ? ` · ${Math.round(pct)}%` : ""}</small>
       </span>
     </a>
     <button class="continue-remove" type="button" data-continue-remove="${title.type}:${title.id}"
-      aria-label="Quitar ${esc(title.title)} de Seguir viendo">${icon("close")}</button>
+      aria-label="Quitar ${esc(title.title)} de Continuar viendo">${icon("close")}</button>
   </article>`;
 }
 
@@ -217,7 +218,7 @@ function railSection({ title, iconName, items, href, progress = false, wide = fa
   return `
   <section class="row-section" aria-label="${esc(title)}">
     <div class="row-head">
-      <h2>${icon(iconName)}${esc(title)}</h2>
+      <h2><span class="row-bar" aria-hidden="true"></span>${esc(title)}</h2>
       ${href ? `<a href="${href}">Ver todo ${icon("chevron-right")}</a>` : ""}
     </div>
     <div class="rail-wrap" data-rail-wrap>
@@ -341,7 +342,14 @@ async function viewHome(signal) {
   }
   app.innerHTML = `
     <section class="hero" id="hero" aria-label="Destacado"></section>
-    ${railSection({ title: "Seguir viendo", iconName: "history", items: continueItems, progress: true, wide: true })}
+    <div class="category-picker" id="category-picker">
+      <button class="category-btn" type="button" id="category-btn" aria-haspopup="listbox" aria-expanded="false">
+        <span class="category-btn-label">${icon("layout-grid")} Todas las categorías</span>
+        ${icon("chevron-down")}
+      </button>
+      <div class="category-panel" id="category-panel" role="listbox" aria-label="Categorías" hidden></div>
+    </div>
+    ${railSection({ title: "Continuar viendo", iconName: "history", items: continueItems, href: "/mi-lista", progress: true, wide: true })}
     ${railSection({ title: "Agregados recientemente", iconName: "play-circle", items: home.available })}
     ${railSection({ title: "Tendencias del catálogo", iconName: "flame", items: home.trending })}
     ${railSection({ title: "Películas", iconName: "film", items: home.movies, href: "/peliculas" })}
@@ -350,7 +358,55 @@ async function viewHome(signal) {
     ${railSection({ title: "Próximos estrenos", iconName: "calendar", items: home.upcoming, href: "/peliculas?orden=newest" })}
   `;
   renderHero(featured);
+  bindCategoryPicker(signal);
   bindRails(app);
+}
+
+async function bindCategoryPicker(signal) {
+  const btn = document.getElementById("category-btn");
+  const panel = document.getElementById("category-panel");
+  if (!btn || !panel) return;
+  const baseOptions = [
+    { label: "Todas las categorías", href: "/" },
+    { label: "Películas", href: "/peliculas" },
+    { label: "Series", href: "/series" },
+  ];
+  let options = baseOptions;
+  const draw = () => {
+    panel.innerHTML = options.map((option) => `
+      <a href="${esc(option.href)}" role="option">${esc(option.label)}${option.count ? `<small>${option.count}</small>` : ""}</a>`).join("");
+  };
+  draw();
+  btn.addEventListener("click", () => {
+    const opening = panel.hidden;
+    panel.hidden = !opening;
+    btn.setAttribute("aria-expanded", String(opening));
+    btn.classList.toggle("open", opening);
+  });
+  document.addEventListener("click", (event) => {
+    if (!document.getElementById("category-picker")?.contains(event.target)) {
+      panel.hidden = true;
+      btn.setAttribute("aria-expanded", "false");
+      btn.classList.remove("open");
+    }
+  });
+  try {
+    const [movies, series] = await Promise.all([
+      getGenres("movie", { signal }).catch(() => ({ genres: [] })),
+      getGenres("tv", { signal }).catch(() => ({ genres: [] })),
+    ]);
+    const merged = new Map();
+    for (const genre of movies.genres || []) {
+      merged.set(genre.id, { label: genre.name, href: `/peliculas?genero=${genre.id}`, count: genre.count || 0 });
+    }
+    for (const genre of series.genres || []) {
+      const current = merged.get(genre.id);
+      if (current) current.count += genre.count || 0;
+      else merged.set(genre.id, { label: genre.name, href: `/series?genero=${genre.id}`, count: genre.count || 0 });
+    }
+    options = [...baseOptions, ...[...merged.values()].sort((a, b) => a.label.localeCompare(b.label, "es"))];
+    draw();
+  } catch { /* quedan las opciones base */ }
 }
 
 function renderHero(featured) {
@@ -371,21 +427,20 @@ function renderHero(featured) {
         <img src="${esc(t.backdrop)}" srcset="${esc(t.backdropSmall || t.backdrop)} 780w, ${esc(t.backdrop)} 1280w" sizes="100vw" alt="" fetchpriority="high" decoding="async">
       </div>
       <div class="hero-content">
-        <span class="hero-kicker">${icon("flame")} Destacado · ${typeLabel(t.type)}</span>
+        <span class="hero-kicker">${typeLabel(t.type)}</span>
         ${t.logo?.url
           ? `<h1 class="hero-title-logo"><span class="sr-only">${esc(t.title)}</span><img src="${esc(t.logo.url)}"${t.logo.srcset ? ` srcset="${esc(t.logo.srcset)}" sizes="(max-width:760px) 86vw, 680px"` : ""} alt="${esc(t.title)}" decoding="async"></h1>`
           : `<h1>${esc(t.title)}</h1>`}
         <div class="meta-line">
           ${t.rating ? `<span class="rating">${icon("star-solid")}${t.rating.toFixed(1)}</span>` : ""}
           ${t.year ? `<span>${t.year}</span>` : ""}
-          <span class="badge">HD</span>
+          <span class="meta-dot" aria-hidden="true">·</span>
         </div>
         <p class="hero-overview">${esc(t.overview || "Descubre todos los detalles, el reparto y el tráiler oficial.")}</p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="${esc(t.url)}#reproductor">${icon("play")} Ver ahora</a>
-          <a class="btn btn-ghost" href="${esc(t.url)}">${icon("info-circle")} Más información</a>
-          <button class="btn btn-ghost ${saved ? "saved" : ""}" type="button" data-card-fav="${t.type}:${t.id}" aria-pressed="${saved}">
-            ${icon(saved ? "check" : "bookmark")}<span>${saved ? "En mi lista" : "Mi lista"}</span>
+          <button class="btn btn-ghost hero-list-btn ${saved ? "saved" : ""}" type="button" data-card-fav="${t.type}:${t.id}" aria-pressed="${saved}">
+            ${icon(saved ? "check" : "plus")}<span>${saved ? "En mi lista" : "Agregar a mi lista"}</span>
           </button>
         </div>
       </div>
@@ -1202,7 +1257,7 @@ function viewMyList() {
       <h1>Mi lista</h1>
       <p>Se guarda en este navegador, sin cuentas. Tus títulos y tu progreso quedan aquí aunque cierres la pestaña.</p>
     </div>
-    ${continueItems.length ? railSection({ title: "Seguir viendo", iconName: "history", items: continueItems, progress: true, wide: true }) : ""}
+    ${continueItems.length ? railSection({ title: "Continuar viendo", iconName: "history", items: continueItems, progress: true, wide: true }) : ""}
     ${favorites.length
       ? `<div class="grid" style="margin-top:18px">${favorites.map((t) => card(t)).join("")}</div>`
       : `<div class="empty">${icon("bookmark")}<h2>Tu lista está vacía</h2><p>Entra a cualquier película o serie y pulsa “Mi lista” para guardarla aquí.</p><a class="btn btn-primary" href="/peliculas">${icon("film")} Explorar películas</a></div>`}
@@ -1287,7 +1342,7 @@ document.addEventListener("click", (event) => {
     removeContinue(type, id);
     cardEl?.remove();
     if (section && !section.querySelector(".continue-card")) section.hidden = true;
-    toast("Quitado de Seguir viendo", {
+    toast("Quitado de Continuar viendo", {
       actionLabel: "Deshacer",
       onAction: () => {
         if (previous) {

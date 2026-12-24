@@ -171,6 +171,13 @@ web y su ficha devuelve 404.
   español → inglés → sin idioma → cualquier otro idioma.
 - Atribución TMDB incluida en el menú lateral y en el pie, como pide su licencia.
 
+- Home v10 clonado del modelo enviado por Nicolás: kicker de tipo con
+  tracking amplio, logo del título, rating verde, botones grandes
+  Ver ahora/Agregar a mi lista en azul petróleo y oscuro, selector
+  «Todas las categorías» funcional con géneros del catálogo, Continuar
+  viendo con tarjetas backdrop y título encima, encabezados con barra azul
+  y navegación móvil flotante de 4 iconos sin etiquetas. El logo play/P
+  sigue rojo.
 - Header v9 tipo imagen: logo play/P sin nombre de la web, menú al lado,
   búsqueda y Mi lista a la derecha, sin píldora ni blur; el backdrop del
   título del carrusel o de la ficha elegida queda como fondo de toda la
