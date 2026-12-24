@@ -53,7 +53,11 @@ Opción A, desde Git (recomendada):
 1. Sube esta carpeta a un repo de GitHub/GitLab.
 2. Cloudflare → **Workers & Pages → Create → Pages → Connect to Git**.
 3. Build command: *(vacío)* · Build output directory: `public`.
-4. **Settings → Environment variables** (Production y Preview):
+4. **Settings → Variables and Secrets → Add**: crea cada valor como **secreto cifrado**
+   (marca **Encrypt**) en **Production** y también en **Preview**. No los cargues como
+   variables comunes de texto plano: `wrangler.jsonc` es la fuente de verdad de la
+   configuración y un despliegue puede pisar las variables comunes creadas solo en
+   el panel; los secretos cifrados se conservan.
 
    | Variable | Valor |
    |---|---|

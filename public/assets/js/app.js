@@ -121,7 +121,7 @@ function errorBox(error, retryLabel = "Reintentar") {
     ${icon("circle-alert")}
     <h2>${missing ? "Falta terminar la configuración" : "Algo salió mal"}</h2>
     <p>${esc(error.message || "Ocurrió un error inesperado.")}</p>
-    ${missing ? `<p>Define ${error.details.variables.map((v) => `<code>${esc(v)}</code>`).join(" y ")} en Cloudflare Pages → Settings → Environment variables (o en <code>.dev.vars</code> en local) y vuelve a desplegar.</p>` : ""}
+    ${missing ? `<p>Define ${error.details.variables.map((v) => `<code>${esc(v)}</code>`).join(" y ")} en Cloudflare Pages → Settings → Variables and Secrets como secreto cifrado (Encrypt, Production y Preview; o en <code>.dev.vars</code> en local) y vuelve a desplegar.</p>` : ""}
     <button class="btn btn-primary" type="button" data-retry>${icon("history")}${retryLabel}</button>
   </div>`;
 }
