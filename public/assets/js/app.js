@@ -201,11 +201,10 @@ function renderHero(featured) {
         <img src="${esc(t.backdrop)}" srcset="${esc(t.backdropSmall || t.backdrop)} 780w, ${esc(t.backdrop)} 1280w" sizes="100vw" alt="" fetchpriority="high" decoding="async">
       </div>
       <div class="hero-content">
-        <a class="tmdb-logo-badge" href="https://www.themoviedb.org" target="_blank" rel="noopener noreferrer" aria-label="TMDB, The Movie Database">
-          <img src="/assets/tmdb-logo.svg" alt="TMDB" width="190" height="82" decoding="async">
-        </a>
         <span class="hero-kicker">${icon("flame")} Destacado · ${typeLabel(t.type)}</span>
-        <h1>${esc(t.title)}</h1>
+        ${t.logo?.url
+          ? `<h1 class="hero-title-logo"><span class="sr-only">${esc(t.title)}</span><img src="${esc(t.logo.url)}"${t.logo.srcset ? ` srcset="${esc(t.logo.srcset)}" sizes="(max-width:760px) 86vw, 680px"` : ""} alt="${esc(t.title)}" decoding="async"></h1>`
+          : `<h1>${esc(t.title)}</h1>`}
         <div class="meta-line">
           ${t.rating ? `<span class="rating">${icon("star-solid")}${t.rating.toFixed(1)}</span>` : ""}
           ${t.year ? `<span>${t.year}</span>` : ""}

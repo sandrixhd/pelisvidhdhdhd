@@ -161,8 +161,10 @@ web y su ficha devuelve 404.
   (en `wrangler.jsonc` o como variables de entorno).
 - HLS (`.m3u8`) se reproduce nativo en Safari y con hls.js cargado bajo
   demanda en el resto de navegadores.
-- Tema monocromo sobre negro AMOLED puro (`#000`), sin acentos rojos:
+- Fondo negro AMOLED puro (`#000`) con acentos en rojo sólido (`#f4203d`):
   tipografía Sora local, barra superior flotante y redonda, menú lateral,
-  buscador móvil reducido a un icono arriba a la derecha, carrusel principal
-  centrado y logo oficial de TMDB en el carrusel.
-- Atribución TMDB incluida en el carrusel y en el pie, como pide su licencia.
+  buscador móvil reducido a un icono arriba a la derecha y catálogo alineado
+  a la izquierda. Solo el carrusel principal va centrado y usa el logo del
+  título desde TMDB Images en reemplazo del título de texto, con preferencia
+  español → inglés → sin idioma → cualquier otro idioma.
+- Atribución TMDB incluida en el menú lateral y en el pie, como pide su licencia.

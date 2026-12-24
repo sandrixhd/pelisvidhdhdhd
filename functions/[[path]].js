@@ -1,6 +1,6 @@
 import { ApiError, SECURITY_HEADERS, errorResponse, escapeHtml, intParam, json, siteOrigin } from "./_lib/http.js";
 import {
-  getSeason, getTitle, getTitlesByRefs, tmdbConfigured, titleUrl,
+  getSeason, getTitle, getTitleLogo, getTitlesByRefs, tmdbConfigured, titleUrl,
 } from "./_lib/tmdb.js";
 import {
   getAvailableKeys, getAvailableRefs, getSources, isAvailable, markAvailable,
@@ -94,9 +94,17 @@ async function api(request, env, url) {
   if (route === "home") {
     const titles = await availableCatalog(env);
     const today = new Date().toISOString().slice(0, 10);
-    const featured = sorted(titles.filter((t) => t.backdrop), byPopularity).slice(0, 6);
+    const featuredBase = sorted(titles.filter((t) => t.backdrop), byPopularity).slice(0, 6);
+    const featuredTitles = featuredBase.length ? featuredBase : sorted(titles, byPopularity).slice(0, 6);
+    const featured = await Promise.all(featuredTitles.map(async (title) => {
+      try {
+        return { ...title, logo: await getTitleLogo(env, title.type, title.id) };
+      } catch {
+        return title;
+      }
+    }));
     return json({
-      featured: featured.length ? featured : sorted(titles, byPopularity).slice(0, 6),
+      featured,
       available: sorted(titles, byUpdatedAt).slice(0, 18),
       trending: sorted(titles, byPopularity).slice(0, 18),
       movies: sorted(titles.filter((t) => t.type === "movie"), byPopularity).slice(0, 18),

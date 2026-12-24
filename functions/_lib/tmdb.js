@@ -38,6 +38,7 @@ export function normalizeTitle(raw, forcedType) {
     genres: raw.genres || [],
     originalLanguage: raw.original_language || null,
     url: titleUrl(type, raw.id, title),
+    logo: null,
     hasSources: false,
   };
 }
@@ -87,14 +88,14 @@ function normalizeDetail(raw, type) {
   };
 }
 
-export async function tmdbFetch(env, path, params = {}, { cacheTtl = 3600 } = {}) {
+export async function tmdbFetch(env, path, params = {}, { cacheTtl = 3600, omitLanguage = false } = {}) {
   if (!tmdbConfigured(env)) {
     throw new ApiError(503, "TMDB_NOT_CONFIGURED", "Falta configurar TMDB en Cloudflare Pages.", {
       variables: ["TMDB_ACCESS_TOKEN"],
     });
   }
   const url = new URL(`${API_BASE}${path}`);
-  url.searchParams.set("language", env.TMDB_LANGUAGE || "es-ES");
+  if (!omitLanguage) url.searchParams.set("language", env.TMDB_LANGUAGE || "es-ES");
   for (const [key, value] of Object.entries(params)) {
     if (value !== undefined && value !== null && value !== "") url.searchParams.set(key, String(value));
   }
@@ -158,6 +159,54 @@ export async function getSeason(env, id, season) {
       runtime: e.runtime || null,
       rating: typeof e.vote_average === "number" ? Math.round(e.vote_average * 10) / 10 : null,
     })),
+  };
+}
+
+/**
+ * Logo oficial del título desde TMDB Images.
+ * Preferencia: idioma configurado (es), inglés, sin idioma y, si no hay
+ * ninguno de esos, cualquier otro idioma disponible.
+ */
+export async function getTitleLogo(env, type, id) {
+  const primary = (env.TMDB_LANGUAGE || "es-ES").split("-")[0].toLowerCase();
+  let data = await tmdbFetch(env, `/${type}/${id}/images`, {
+    include_image_language: `${primary},en,null`,
+  }, { cacheTtl: 86400 });
+  let logos = (data.logos || []).filter((logo) => logo.file_path);
+
+  if (!logos.length) {
+    data = await tmdbFetch(env, `/${type}/${id}/images`, {}, {
+      cacheTtl: 86400,
+      omitLanguage: true,
+    });
+    logos = (data.logos || []).filter((logo) => logo.file_path);
+  }
+  if (!logos.length) return null;
+
+  const rank = (logo) => {
+    const language = logo.iso_639_1?.toLowerCase() || null;
+    if (language === primary) return 0;
+    if (language === "en") return 1;
+    if (!language) return 2;
+    return 3;
+  };
+  const [chosen] = [...logos].sort((a, b) =>
+    rank(a) - rank(b)
+    || (b.vote_average || 0) - (a.vote_average || 0)
+    || (b.vote_count || 0) - (a.vote_count || 0)
+    || (b.width || 0) - (a.width || 0));
+  const isSvg = chosen.file_path.toLowerCase().endsWith(".svg");
+  return {
+    url: image(chosen.file_path, isSvg ? "original" : "w500"),
+    srcset: isSvg ? null : [
+      `${image(chosen.file_path, "w300")} 300w`,
+      `${image(chosen.file_path, "w500")} 500w`,
+      `${image(chosen.file_path, "original")} ${chosen.width || 1000}w`,
+    ].join(", "),
+    language: chosen.iso_639_1 || null,
+    width: chosen.width || null,
+    height: chosen.height || null,
+    aspectRatio: chosen.aspect_ratio || (chosen.width && chosen.height ? chosen.width / chosen.height : null),
   };
 }
 

@@ -43,6 +43,20 @@ globalThis.fetch = async (input, init = {}) => {
     if (path === "/discover/tv") return reply(list([series]));
     if (path === "/search/multi") return reply(list([{ ...movie, media_type: "movie" }, { id: 1, media_type: "person", name: "Alguien" }]));
     if (path === "/genre/movie/list") return reply({ genres: [{ id: 18, name: "Drama" }] });
+    if (path === "/movie/550/images") {
+      assert.equal(url.searchParams.get("include_image_language"), "es,en,null");
+      return reply({ logos: [
+        { file_path: "/fight-club-en.png", iso_639_1: "en", width: 1200, height: 400, aspect_ratio: 3, vote_average: 9, vote_count: 20 },
+        { file_path: "/fight-club-es.png", iso_639_1: "es", width: 1000, height: 350, aspect_ratio: 2.857, vote_average: 7, vote_count: 5 },
+      ] });
+    }
+    if (path === "/tv/1396/images") {
+      if (url.searchParams.has("include_image_language")) return reply({ logos: [] });
+      assert.equal(url.searchParams.has("language"), false);
+      return reply({ logos: [
+        { file_path: "/breaking-bad-fr.png", iso_639_1: "fr", width: 1100, height: 380, aspect_ratio: 2.895, vote_average: 8, vote_count: 10 },
+      ] });
+    }
     if (path === "/movie/550") return reply({
       ...movie, tagline: "La primera regla…", runtime: 139, status: "Released",
       genres: [{ id: 18, name: "Drama" }], imdb_id: "tt0137523",
@@ -137,6 +151,9 @@ const check = (name, fn) => { fn(); passed += 1; console.log(`  ✓ ${name}`); }
     assert.equal(data.series.length, 1);
     assert.equal(data.available.length, 2);
     assert.ok([...data.trending, ...data.movies, ...data.series].every((t) => t.hasSources));
+    assert.equal(data.featured.find((t) => t.id === 550).logo.language, "es");
+    assert.match(data.featured.find((t) => t.id === 550).logo.url, /fight-club-es\.png$/);
+    assert.equal(data.featured.find((t) => t.id === 1396).logo.language, "fr");
   });
 }
 // catálogo limitado a Supabase, con filtros locales
