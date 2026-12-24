@@ -56,7 +56,7 @@ function renderMain(data, credits){
       </div>
       <div id="genres" class="flex gap-2 flex-wrap justify-center md:justify-start mb-6">${(data.genres||[]).map(g=>`<span class="genre-pill">${esc(g.name)}</span>`).join("")}</div>
       <div class="flex items-center justify-center md:justify-start gap-3 flex-wrap">
-        <a class="btn-play inline-flex items-center justify-center gap-2 px-[27px] py-[13px] rounded-full text-[13px] font-extrabold text-white transition duration-200 hover:-translate-y-0.5 active:scale-95" href="player.html?id=${encodeURIComponent(id)}&type=${type}">
+        <a class="btn-play inline-flex items-center justify-center gap-2 px-[27px] py-[13px] rounded-full text-[13px] font-extrabold text-white transition duration-200 hover:-translate-y-0.5 active:scale-95" href="#reproductor">
           <span class="lci text-[14px]"><svg class="lucide lucide-play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" fill="currentColor"/></svg></span>
           Reproducir
         </a>
@@ -262,10 +262,7 @@ document.addEventListener("click", (e)=>{
   }
 });
 
-document.getElementById("miniSearchBtn")?.addEventListener("click", ()=>{
-  const query = prompt("¿Qué película o serie buscas?");
-  if(query && query.trim()) location.href = "search.html?q="+encodeURIComponent(query.trim());
-});
+/* El buscador en página lo maneja assets/js/catalog.js */
 
 /* ============================================================
    INIT
@@ -284,11 +281,14 @@ document.getElementById("miniSearchBtn")?.addEventListener("click", ()=>{
       api(`/${endpoint}/${encodeURIComponent(id)}/watch/providers`),
       api(`/${endpoint}/${encodeURIComponent(id)}/videos?language=es-ES`)
     ]);
+    let catalog = [];
+    try{ catalog = await window.PelisVidCatalog.loadCatalog(); }catch(error){ console.error(error); }
     renderMain(details, credits);
     setupSeasons(details);
     renderProviders(providers);
     renderTrailer(videos);
-    renderRecommendations(recommendations.results);
+    renderRecommendations(window.PelisVidCatalog.filterAvailable(recommendations.results));
+    initInlinePlayer(details);
   }catch(error){
     console.error(error);
     document.getElementById("heroContent").innerHTML = `<div class="error-box col-span-full"><h2 class="text-lg font-bold mb-2">No se pudo cargar</h2><p class="text-sm text-[#8b909c]">${esc(error.message)}</p></div>`;

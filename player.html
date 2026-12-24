@@ -202,6 +202,31 @@
     <p id="overview" class="text-[#c4c8d1] leading-[1.75] text-[15px]">Cargando…</p>
     <div id="genres" class="flex gap-2 flex-wrap mt-5"></div>
   </section>
+
+  <section class="mt-9">
+    <div id="facts" class="grid grid-cols-2 md:grid-cols-5 gap-3"></div>
+  </section>
+
+  <section class="mt-9" id="castSection">
+    <h2 class="text-[20px] sm:text-[24px] font-extrabold tracking-[-0.5px] mb-4">Reparto principal</h2>
+    <div id="cast" class="flex gap-5 overflow-x-auto pb-2"></div>
+  </section>
+
+  <section class="mt-9" id="trailerSection">
+    <h2 class="text-[20px] sm:text-[24px] font-extrabold tracking-[-0.5px] mb-4">Trailer</h2>
+    <div id="trailer" class="player-shell rounded-[16px] overflow-hidden"></div>
+  </section>
+
+  <section class="mt-9" id="reviewsSection">
+    <h2 class="text-[20px] sm:text-[24px] font-extrabold tracking-[-0.5px] mb-4">Opiniones</h2>
+    <div id="reviews" class="grid md:grid-cols-2 gap-3"></div>
+  </section>
+
+  <section class="mt-9" id="recommendationsSection">
+    <h2 class="text-[20px] sm:text-[24px] font-extrabold tracking-[-0.5px] mb-4">Recomendados</h2>
+    <div id="recommendations" class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-4"></div>
+  </section>
+
 </main>
 
 <footer class="relative z-[2] border-t border-white/[.06] px-5 sm:px-[5vw] py-6 flex flex-col sm:flex-row justify-between items-center gap-3 text-[#727887] text-xs">
@@ -211,6 +236,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
 <script src="assets/js/config.js"></script>
+<script src="assets/js/catalog.js"></script>
 <script src="assets/js/player.js"></script>
 </body>
 </html>

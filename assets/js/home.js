@@ -399,7 +399,7 @@ async function renderHero(item){
     () => location.href = detailsURL(item);
 
   document.getElementById("heroPlay").onclick =
-    () => location.href = playerURL(item);
+    () => location.href = detailsURL(item) + "#reproductor";
 
   setupHeroMyListButton(item);
 
@@ -463,116 +463,76 @@ async function loadRow(id, endpoint, params, {top=false} = {}){
 }
 
 async function loadHome(){
-
+  let catalog = [];
   try{
-    const trending = await tmdbFetch("/trending/all/day", {
-      language: LANG
-    });
-
-    const trendingItems = (trending.results || [])
-      .filter(x => x.media_type === "movie" || x.media_type === "tv")
-      .filter(x => x.poster_path && x.backdrop_path);
-
-    setHero(trendingItems.slice(0, 5));
-
-    renderRow("trending", trendingItems.slice(0,18));
-
+    catalog = await window.PelisVidCatalog.loadCatalog();
   }catch(error){
     console.error(error);
-
-    const message = error.message.includes("Falta configurar")
-      ? "Configura tu TMDB API Read Access Token dentro de index.html."
-      : "No se pudieron cargar los datos de TMDB. Revisa el token y la conexión.";
-
+    const message = "No se pudo cargar el catálogo de Supabase. Revisa la tabla playback_sources y las variables de entorno.";
     ALL_ROW_IDS.forEach(id => {
       const el = document.getElementById(id);
       if(!el) return;
       el.classList.remove("loading-row");
       el.innerHTML = `<div class="status">${message}</div>`;
     });
-
     document.getElementById("heroTitle").textContent = "PELISVIDHD";
     document.getElementById("heroOverview").textContent = message;
     return;
   }
 
-  /* El resto de filas se cargan en paralelo, cada una con su propio manejo de errores */
-  await Promise.all([
+  const byPopularity = [...catalog].sort((a,b) => (b.popularity||0) - (a.popularity||0));
+  const movies = catalog.filter(item => item.media_type === "movie");
+  const series = catalog.filter(item => item.media_type === "tv");
+  const genre = (items, id) => items.filter(item => (item.genre_ids || []).includes(id))
+    .sort((a,b) => (b.popularity||0) - (a.popularity||0));
+  const recent = [...catalog].sort((a,b) => String(b.updated_at||"").localeCompare(String(a.updated_at||"")));
+  const topRated = (items) => [...items].sort((a,b) => (b.vote_average||0) - (a.vote_average||0));
 
-    loadRow("nowPlaying", "/movie/now_playing", {}),
+  const heroItems = byPopularity.filter(item => item.poster_path && item.backdrop_path).slice(0,5);
+  if(heroItems.length) setHero(heroItems);
+  else {
+    document.getElementById("heroTitle").textContent = "PELISVIDHD";
+    document.getElementById("heroOverview").textContent =
+      "Todavía no hay títulos en Supabase. Cargá servidores en playback_sources y aparecerán acá.";
+  }
 
-    loadRow("topMovies", "/movie/top_rated", {}, { top:true }),
-
-    loadRow("popular", "/movie/popular", {}),
-
-    loadRow("actionMovies", "/discover/movie", {
-      with_genres: 28,
-      sort_by: "popularity.desc"
-    }),
-
-    loadRow("horrorMovies", "/discover/movie", {
-      with_genres: 27,
-      sort_by: "popularity.desc"
-    }),
-
-    loadRow("dramaMovies", "/discover/movie", {
-      with_genres: 18,
-      sort_by: "popularity.desc"
-    }),
-
-    loadRow("comedyMovies", "/discover/movie", {
-      with_genres: 35,
-      sort_by: "popularity.desc"
-    }),
-
-    loadRow("topSeries", "/tv/top_rated", {}, { top:true }),
-
-    loadRow("seriesMejorValoradas", "/discover/tv", {
-      sort_by: "vote_average.desc",
-      "vote_count.gte": 200
-    }),
-
-    loadRow("seriesDrama", "/discover/tv", {
-      with_genres: 18,
-      sort_by: "popularity.desc"
-    }),
-
-    loadRow("kdramas", "/discover/tv", {
-      with_origin_country: "KR",
-      with_genres: 18,
-      sort_by: "popularity.desc"
-    }),
-
-    loadRow("anime", "/discover/tv", {
-      with_origin_country: "JP",
-      with_genres: 16,
-      sort_by: "popularity.desc"
-    }),
-
-    loadRow("documentales", "/discover/movie", {
-      with_genres: 99,
-      sort_by: "popularity.desc"
-    }),
-
-    loadRow("animacion", "/discover/movie", {
-      with_genres: 16,
-      sort_by: "popularity.desc"
-    }),
-
-  ]);
+  const rows = [
+    ["trending", byPopularity.slice(0,18)],
+    ["nowPlaying", recent.filter(item => item.media_type === "movie")],
+    ["popular", [...movies].sort((a,b) => (b.popularity||0) - (a.popularity||0))],
+    ["actionMovies", genre(movies, 28)],
+    ["horrorMovies", genre(movies, 27)],
+    ["dramaMovies", genre(movies, 18)],
+    ["comedyMovies", genre(movies, 35)],
+    ["seriesMejorValoradas", topRated(series)],
+    ["seriesDrama", genre(series, 18)],
+    ["kdramas", series.filter(item => (item.origin_country || []).includes("KR"))],
+    ["anime", series.filter(item => (item.origin_country || []).includes("JP") && (item.genre_ids || []).includes(16))],
+    ["documentales", genre(movies, 99)],
+    ["animacion", genre(movies, 16)],
+  ];
+  for(const [id, items] of rows){
+    const row = document.getElementById(id);
+    if(!row) continue;
+    if(!items.length){
+      row.closest("section")?.classList.add("hidden");
+      continue;
+    }
+    renderRow(id, items.slice(0,18));
+  }
+  const topMovies = topRated(movies).slice(0,10);
+  if(topMovies.length) renderTop("topMovies", topMovies);
+  else document.getElementById("topMovies")?.closest("section")?.classList.add("hidden");
+  const topSeries = topRated(series).slice(0,10);
+  if(topSeries.length) renderTop("topSeries", topSeries);
+  else document.getElementById("topSeries")?.closest("section")?.classList.add("hidden");
 }
 
 /* ============================================================
    SEARCH
    ============================================================ */
 
-const searchButton = document.getElementById("miniSearchBtn");
-searchButton?.addEventListener("click", () => {
-  const query = prompt("¿Qué película o serie buscas?");
-  if (query && query.trim()) {
-    location.href = `search.html?q=${encodeURIComponent(query.trim())}`;
-  }
-});
+/* El buscador en página lo maneja assets/js/catalog.js */
 
 /* ============================================================
    CAROUSEL ARROWS
@@ -695,15 +655,11 @@ async function selectProvider(providerId, providerName, chipEl){
   row.innerHTML = "";
 
   try{
-    const data = await tmdbFetch("/discover/movie", {
-      language: LANG,
-      watch_region: WATCH_REGION,
-      with_watch_providers: providerId,
-      with_watch_monetization_types: "flatrate",
-      sort_by: "popularity.desc"
-    });
-
-    renderRow("providerResults", data.results || []);
+    const catalog = await window.PelisVidCatalog.loadCatalog();
+    const items = catalog
+      .filter(item => (item.provider_ids || []).includes(providerId))
+      .sort((a,b) => (b.popularity||0) - (a.popularity||0));
+    renderRow("providerResults", items);
 
   }catch(err){
     console.error(`Error cargando catálogo de ${providerName}:`, err);
@@ -831,46 +787,57 @@ async function initAuth(){
   });
 }
 
-document.getElementById("btnLogin")?.addEventListener("click", async () => {
-  if(!supabaseClient){
-    alert("Supabase no está configurado todavía.");
-    return;
-  }
-  const email = prompt("Correo electrónico:");
-  if(!email) return;
-  const password = prompt("Contraseña:");
-  if(!password) return;
+function openAuthModal(mode){
+  document.getElementById("authOverlay")?.remove();
+  const overlay = document.createElement("div");
+  overlay.id = "authOverlay";
+  overlay.className = "auth-overlay";
+  overlay.innerHTML = `
+    <form class="auth-box" id="authForm">
+      <h2>${mode === "signup" ? "Crear cuenta" : "Iniciar sesión"}</h2>
+      <label for="authEmail">Correo electrónico</label>
+      <input id="authEmail" type="email" autocomplete="email" required>
+      <label for="authPassword">Contraseña${mode === "signup" ? " (mínimo 6 caracteres)" : ""}</label>
+      <input id="authPassword" type="password" autocomplete="${mode === "signup" ? "new-password" : "current-password"}" minlength="6" required>
+      <div class="auth-error" id="authError" role="alert"></div>
+      <div class="auth-actions">
+        <button type="button" class="auth-cancel" id="authCancel">Cancelar</button>
+        <button type="submit" class="auth-submit">${mode === "signup" ? "Registrarse" : "Entrar"}</button>
+      </div>
+    </form>`;
+  document.body.appendChild(overlay);
+  const close = () => overlay.remove();
+  overlay.addEventListener("click", (event) => { if(event.target === overlay) close(); });
+  overlay.querySelector("#authCancel").addEventListener("click", close);
+  overlay.querySelector("#authEmail").focus();
+  overlay.querySelector("#authForm").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const email = overlay.querySelector("#authEmail").value.trim();
+    const password = overlay.querySelector("#authPassword").value;
+    const errorBox = overlay.querySelector("#authError");
+    const showError = (message) => {
+      errorBox.textContent = message;
+      errorBox.style.display = "block";
+    };
+    if(!supabaseClient){ showError("Supabase no está configurado todavía."); return; }
+    const { error } = mode === "signup"
+      ? await supabaseClient.auth.signUp({ email, password })
+      : await supabaseClient.auth.signInWithPassword({ email, password });
+    if(error){
+      showError(error.message);
+    }else if(mode === "signup"){
+      showError("Cuenta creada. Revisa tu correo si se requiere confirmación.");
+      errorBox.style.background = "rgba(46,204,113,.16)";
+      errorBox.style.color = "#8fd9ad";
+    }else{
+      close();
+      closeAccountMenu();
+    }
+  });
+}
 
-  const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
-  if(error){
-    alert(`No se pudo iniciar sesión: ${error.message}`);
-  }else{
-    closeAccountMenu();
-  }
-});
-
-document.getElementById("btnSignup")?.addEventListener("click", async () => {
-  if(!supabaseClient){
-    alert("Supabase no está configurado todavía.");
-    return;
-  }
-  const email = prompt("Correo electrónico:");
-  if(!email) return;
-  const password = prompt("Contraseña (mínimo 6 caracteres):");
-  if(!password) return;
-
-  /* Nota: se asume que existe un trigger en Supabase que crea
-     automáticamente la fila en "profiles" al registrarse (patrón
-     habitual: on_auth_user_created → insert en profiles). Si no
-     lo tienes, dímelo y agrego el insert manual aquí. */
-  const { error } = await supabaseClient.auth.signUp({ email, password });
-  if(error){
-    alert(`No se pudo registrar: ${error.message}`);
-  }else{
-    alert("Cuenta creada. Revisa tu correo si se requiere confirmación.");
-    closeAccountMenu();
-  }
-});
+document.getElementById("btnLogin")?.addEventListener("click", () => openAuthModal("login"));
+document.getElementById("btnSignup")?.addEventListener("click", () => openAuthModal("signup"));
 
 document.getElementById("btnLogout")?.addEventListener("click", async () => {
   if(!supabaseClient) return;
@@ -948,6 +915,8 @@ async function loadContinueWatching(){
 async function continueWatchingCard(entry){
   const { item: tmdbItem, type } = await fetchTmdbByMovieId(entry.movie_id);
   if(!tmdbItem) return null;
+  await window.PelisVidCatalog.loadCatalog().catch(() => []);
+  if(!window.PelisVidCatalog.isAvailable(type, entry.movie_id)) return null;
 
   const title = titleOf(tmdbItem);
   const backdropUrl = backdrop(tmdbItem.backdrop_path) || fallbackPoster();
@@ -1017,7 +986,8 @@ async function loadBecauseYouWatched(){
     const seedTitle = titleOf(seedItem);
 
     const recs = await tmdbFetch(`/${type}/${seed.movie_id}/recommendations`, {});
-    const items = (recs.results || []).filter(x => x.poster_path);
+    await window.PelisVidCatalog.loadCatalog().catch(() => []);
+    const items = window.PelisVidCatalog.filterAvailable(recs.results || []).filter(x => x.poster_path);
 
     if(!items.length){
       section.classList.add("hidden");

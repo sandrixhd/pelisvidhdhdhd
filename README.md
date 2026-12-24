@@ -39,3 +39,21 @@ directorio de salida.
 > La anon key de Supabase está pensada para eso (con RLS activado);
 > el token de TMDB conviene rotarlo si circuló y, a futuro, moverlo
 > detrás de Pages Functions.
+
+## Catálogo solo Supabase y reproductor en página
+
+- El home, el buscador, las plataformas, Continuar viendo, "Porque
+  viste…", las recomendaciones y los recomendados del reproductor
+  muestran solo títulos con fuentes activas en `playback_sources`
+  (`assets/js/catalog.js`); TMDB aporta los metadatos. Las filas sin
+  títulos disponibles se ocultan.
+- La ficha (`details.html`) trae la caja del reproductor en la misma
+  página (`#reproductor`), con idiomas/servidores, aviso Brave/uBlock,
+  compartir, luces y pantalla completa.
+- `player.html` suma debajo del reproductor las tarjetas
+  TMDB/IMDb/País/Dirección-Creadores/Plataformas, reparto circular,
+  trailer, opiniones y recomendados del catálogo disponible.
+- Sin popups del navegador: el buscador es una caja en la página
+  (lupa o tecla `/`) y login/registro usan un modal propio.
+- `supabase/schema.sql` crea la tabla `playback_sources` con RLS de
+  solo lectura; ejecutarlo en el proyecto de Supabase del `.env`.

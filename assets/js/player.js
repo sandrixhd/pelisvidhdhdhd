@@ -387,6 +387,82 @@ function bindToolbar() {
   });
 }
 
+
+function renderBelowDetails(){
+  const certification = (() => {
+    if(type === "movie"){
+      const results = detail.release_dates?.results || [];
+      const region = results.find(r => r.iso_3166_1 === "AR") || results.find(r => r.iso_3166_1 === "US");
+      return region?.release_dates?.find(d => d.certification)?.certification || "";
+    }
+    const results = detail.content_ratings?.results || [];
+    return (results.find(r => r.iso_3166_1 === "AR") || results.find(r => r.iso_3166_1 === "US"))?.rating || "";
+  })();
+  const director = type === "movie"
+    ? (detail.credits?.crew || []).filter(person => person.job === "Director").map(person => person.name).join(", ")
+    : (detail.created_by || []).map(person => person.name).join(", ");
+  const providers = (() => {
+    const results = detail["watch/providers"]?.results || {};
+    const region = results.AR || results.ES || results.MX || results.US || {};
+    return [...new Map([...(region.flatrate || []), ...(region.rent || []), ...(region.buy || [])]
+      .map(provider => [provider.provider_id, provider.provider_name])).values()].join(", ");
+  })();
+  const facts = [
+    ["TMDB", detail.vote_average ? `${Number(detail.vote_average).toFixed(1)} / 10` : "—"],
+    ["IMDb", detail.external_ids?.imdb_id || detail.imdb_id || "—"],
+    ["País", (detail.production_countries || []).map(c => c.name).join(", ") || "—"],
+    [type === "movie" ? "Dirección" : "Creadores", director || "—"],
+    ["Plataformas", providers || "—"],
+  ];
+  if(certification) facts.splice(2, 0, ["Clasificación", certification]);
+  document.getElementById("facts").innerHTML = facts.map(([label, value]) => `
+    <div class="rounded-[14px] bg-white/[.05] border border-white/[.08] p-4">
+      <div class="text-[11px] uppercase tracking-[.14em] text-[#8b909c] font-extrabold mb-1">${esc(label)}</div>
+      <div class="font-bold text-[14px] leading-snug">${esc(value)}</div>
+    </div>`).join("");
+
+  const cast = (detail.credits?.cast || []).slice(0, 14);
+  document.getElementById("cast").innerHTML = cast.map(person => `
+    <div class="w-[92px] shrink-0 text-center">
+      ${person.profile_path
+        ? `<img class="w-[72px] h-[72px] rounded-full object-cover mx-auto" loading="lazy" src="${img(person.profile_path, "w185")}" alt="${esc(person.name)}">`
+        : `<div class="w-[72px] h-[72px] rounded-full bg-white/[.08] grid place-items-center mx-auto font-extrabold">${esc((person.name || "?").slice(0, 1))}</div>`}
+      <div class="mt-2 text-[12px] font-bold leading-tight">${esc(person.name)}</div>
+      <div class="text-[11px] text-[#8b909c] leading-tight">${esc(person.character || "")}</div>
+    </div>`).join("") || `<p class="text-[#8b909c] text-sm">Sin reparto disponible.</p>`;
+
+  const trailer = (detail.videos?.results || []).find(v => v.site === "YouTube" && v.type === "Trailer")
+    || (detail.videos?.results || []).find(v => v.site === "YouTube");
+  document.getElementById("trailer").innerHTML = trailer
+    ? `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(trailer.key)}?rel=0" title="${esc(trailer.name)}" allowfullscreen></iframe>`
+    : `<div class="absolute inset-0 grid place-items-center text-[#8b909c] font-bold">No hay trailer disponible.</div>`;
+
+  const reviews = (detail.reviews?.results || []).slice(0, 6);
+  document.getElementById("reviews").innerHTML = reviews.map(review => `
+    <article class="rounded-[14px] bg-white/[.05] border border-white/[.08] p-5">
+      <div class="flex items-center justify-between gap-3 mb-2">
+        <strong class="text-[14px]">${esc(review.author || "Anónimo")}</strong>
+        ${review.author_details?.rating ? `<span class="text-[#ffc82e] font-extrabold text-[13px]">★ ${review.author_details.rating}</span>` : ""}
+      </div>
+      <p class="text-[#c4c8d1] text-[13px] leading-[1.7]">${esc((review.content || "").slice(0, 700))}${(review.content || "").length > 700 ? "…" : ""}</p>
+    </article>`).join("") || `<p class="text-[#8b909c] text-sm">Todavía no hay opiniones.</p>`;
+
+  window.PelisVidCatalog.loadCatalog().then(() => {
+    const items = window.PelisVidCatalog
+      .filterAvailable(detail.recommendations?.results || [])
+      .filter(item => item.poster_path).slice(0, 12);
+    document.getElementById("recommendations").innerHTML = items.map(item => {
+      const media = item.media_type === "tv" ? "tv" : "movie";
+      const title = item.title || item.name || "Sin título";
+      return `<a href="details.html?id=${item.id}&type=${media}" class="group">
+        <img class="w-full aspect-[2/3] object-cover rounded-[12px] group-hover:scale-[1.03] transition" loading="lazy" src="${img(item.poster_path, "w342")}" alt="${esc(title)}">
+        <div class="mt-2 text-[12px] font-bold leading-tight">${esc(title)}</div>
+        <div class="text-[11px] text-[#8b909c]">${(item.release_date || item.first_air_date || "").slice(0, 4)} · ★ ${Number(item.vote_average || 0).toFixed(1)}</div>
+      </a>`;
+    }).join("") || `<p class="text-[#8b909c] text-sm col-span-full">No hay recomendados en el catálogo disponible.</p>`;
+  }).catch(() => {});
+}
+
 async function init() {
   if (!id) {
     $("#title").textContent = "Falta el id del título";
@@ -395,7 +471,7 @@ async function init() {
   }
   $("#backLink").href = `details.html?id=${encodeURIComponent(id)}&type=${type}`;
   try {
-    detail = await tmdb(`/${type}/${id}?language=es-MX&append_to_response=credits,videos,external_ids`);
+    detail = await tmdb(`/${type}/${id}?language=es-MX&append_to_response=credits,videos,external_ids,reviews,recommendations,watch/providers,release_dates,content_ratings`);
   } catch (error) {
     $("#title").textContent = "No se pudo cargar el título";
     $("#overview").textContent = error.message;
@@ -421,6 +497,7 @@ async function init() {
   if (pageBackdrop && backdrop) pageBackdrop.style.backgroundImage = `url("${backdrop}")`;
   setAccentFromImage(backdrop);
   fetchLogo();
+  renderBelowDetails();
   bindToolbar();
   await refreshSources();
   await setupEpisodes();
